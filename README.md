@@ -9,6 +9,7 @@ Personal CAD projects designed with OpenSCAD and sliced with Orca Slicer.
 Each project is in its own subdirectory under `projects/`:
 
 - [rack](./projects/rack/) - 1U rack shelf device mounts (Apple TV mount, retention strap, WiiM Amp bracket)
+- [framing](./projects/framing/) - Framing construction starter: beams, joists and gussets on a 20mm grid, joined with M3 heat-set inserts
 
 ## Quick Start
 

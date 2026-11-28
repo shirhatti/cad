@@ -112,6 +112,14 @@ max_time = "1h15m"
 max_filament_g = 29
 supports = false       # designed support-free (prints ties-down)
 
+# Framing starter: CI slices the default part, the insert-hole test coupon.
+# The other parts (beams, joists, gussets, bracket) are checked by hand; see
+# projects/framing/README.md for their sliced times.
+[tool.scad-tools.expect.models."framing/scale_framing_starter.scad"]
+max_time = "27m"
+max_filament_g = 8.5
+supports = false       # flat block, vertical holes
+
 [tool.scad-tools.expect.models."rangoli/genda_mandala.scad"]
 max_time = "1h11m"
 max_filament_g = 27
