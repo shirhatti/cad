@@ -5,9 +5,9 @@ cut to the figure's outline and contoured so the line drawing reads as
 sculpted: every area between the lines is gently domed, the lines are
 grooves, and the face and hands are raised in front of the body.
 
-| Model | Size (default) | Print |
+| Model | Size (default) | Print (default) |
 | --- | --- | --- |
-| `hanuman_relief.scad` | 138 x 150 x 10.4 mm | see `print-metrics.json` |
+| `hanuman_relief.scad` | 138 x 150 x 10.4 mm | ~2h30m, 39 g (PLA, A1 profile) |
 
 ## Customizer options
 

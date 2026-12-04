@@ -116,3 +116,8 @@ supports = false       # designed support-free (prints ties-down)
 max_time = "1h11m"
 max_filament_g = 27
 supports = false       # designed support-free (prints ties-down)
+
+[tool.scad-tools.expect.models."hanuman/hanuman_relief.scad"]
+max_time = "2h55m"
+max_filament_g = 45
+supports = false       # flat back on the bed; the top is a heightfield, nothing overhangs

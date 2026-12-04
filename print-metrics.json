@@ -90,6 +90,47 @@
       "time_s": 2820
     }
   },
+  "hanuman/hanuman_relief.scad": {
+    "mesh": {
+      "bed_contact_mm2": 10347.8,
+      "bodies": 1,
+      "fits_plate": true,
+      "min_wall_mm": 1.74,
+      "overhang_mm2": 0.0,
+      "size_mm": [
+        137.69,
+        150.22,
+        10.43
+      ],
+      "triangles": 730144,
+      "volume_cm3": 65.74,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 39.0,
+      "filament_m": 13.07,
+      "fits_plate": true,
+      "height_mm": 10.4,
+      "layers": 52,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 9124
+    }
+  },
   "rack/apple_tv_retention_bracket.scad": {
     "mesh": {
       "bed_contact_mm2": 4468.3,
