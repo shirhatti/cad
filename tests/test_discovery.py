@@ -81,3 +81,25 @@ def test_dependencies_resolve_relative_to_including_file(write):
 def test_dependencies_skip_missing_files(write):
     a = write("a.scad", "include <missing.scad>\n")
     assert find_scad_dependencies(a) == []
+
+
+def test_dependencies_include_surface_and_import_data_files(write):
+    a = write(
+        "a.scad",
+        'surface(file = "maps/height.png");\n'
+        'import("mesh.stl");\n'
+        'surface("plain.dat", center = true);\n'
+        '// import("commented.stl");\n'
+        "include <lib.scad>\n",
+    )
+    write("lib.scad", 'import("lib_mesh.stl");\n')
+    for name in ("maps/height.png", "mesh.stl", "plain.dat", "commented.stl", "lib_mesh.stl"):
+        write(name, "")
+    names = sorted(d.relative_to(a.parent.resolve()).as_posix() for d in find_scad_dependencies(a))
+    assert names == ["lib.scad", "lib_mesh.stl", "maps/height.png", "mesh.stl", "plain.dat"]
+
+
+def test_dependencies_skip_missing_and_computed_data_files(write):
+    a = write("a.scad", 'f = "x.png";\nsurface(file = f);\nimport("missing.stl");\n')
+    write("x.png", "")
+    assert find_scad_dependencies(a) == []

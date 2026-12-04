@@ -22,6 +22,11 @@ THICKNESS_SAMPLES = 4000
 # Report the thinnest 1% rather than the single minimum, which is dominated
 # by ray noise at sharp edges and sliver triangles.
 THICKNESS_PERCENTILE = 1.0
+# Rays are cast this many at a time. Without embree, trimesh gathers every
+# triangle whose box a ray's box crosses before testing it, so one call's
+# memory grows with rays x triangles (about 1 MB a ray on a 700k-triangle
+# relief): casting all the samples at once ran CI-sized runners out of memory.
+THICKNESS_CHUNK = 200
 
 
 def bed_size(machine: dict) -> tuple[float, float, float] | None:
@@ -49,7 +54,10 @@ def min_wall_mm(mesh: trimesh.Trimesh) -> float | None:
         return None
     rng = np.random.default_rng(0)
     idx = rng.choice(len(mesh.faces), count, replace=False)
-    t = thickness(mesh, mesh.triangles_center[idx], normals=mesh.face_normals[idx], method="ray")
+    t = np.concatenate([
+        thickness(mesh, mesh.triangles_center[chunk], normals=mesh.face_normals[chunk], method="ray")
+        for chunk in np.array_split(idx, -(-count // THICKNESS_CHUNK))
+    ])
     t = t[np.isfinite(t) & (t > 0)]
     return float(np.percentile(t, THICKNESS_PERCENTILE)) if len(t) else None
 

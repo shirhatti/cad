@@ -246,6 +246,9 @@ def compute_file_hash(file_path: Path) -> str:
 
 
 _INCLUDE_RE = re.compile(r"\b(?:include|use)\s*<([^>]+)>")
+# Data files read by surface() / import(), e.g. surface(file = "map.png").
+# Only string literals: a computed name can't be resolved without evaluating.
+_DATA_FILE_RE = re.compile(r"\b(?:surface|import)\s*\(\s*(?:file\s*=\s*)?\"([^\"]+)\"")
 _COMMENT_RE = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
 
@@ -255,7 +258,10 @@ def find_scad_dependencies(scad_file: Path, _seen: set[Path] | None = None) -> l
 
     Parses include <...> and use <...> statements (ignoring commented-out
     ones) and resolves paths relative to each including file's directory.
-    Each dependency is visited once, so include cycles terminate.
+    Each dependency is visited once, so include cycles terminate. Data files
+    named by a string literal in surface() or import() count too (they're
+    resolved the same way but not parsed), so editing a heightmap or an
+    imported mesh invalidates the cached render.
     """
     seen = _seen if _seen is not None else {scad_file.resolve()}
     deps = []
@@ -272,6 +278,13 @@ def find_scad_dependencies(scad_file: Path, _seen: set[Path] | None = None) -> l
         seen.add(dep_path)
         deps.append(dep_path)
         deps.extend(find_scad_dependencies(dep_path, seen))
+
+    for match in _DATA_FILE_RE.finditer(content):
+        dep_path = (scad_file.parent / match.group(1)).resolve()
+        if dep_path in seen or not dep_path.is_file():
+            continue
+        seen.add(dep_path)
+        deps.append(dep_path)
 
     return deps
 

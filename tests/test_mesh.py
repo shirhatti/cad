@@ -53,3 +53,13 @@ def test_bed_size_from_machine_profile():
     machine = {"printable_area": ["0x0", "256x0", "256x256", "0x256"], "printable_height": "256"}
     assert bed_size(machine) == (256, 256, 256)
     assert bed_size({}) is None
+
+
+def test_min_wall_is_the_same_cast_in_chunks(monkeypatch):
+    # Rays are cast in chunks to bound memory; the result mustn't depend on it.
+    from scripts import mesh as mesh_mod
+
+    sphere = trimesh.creation.icosphere(subdivisions=3, radius=5)  # 1280 faces
+    whole = mesh_mod.min_wall_mm(sphere)
+    monkeypatch.setattr(mesh_mod, "THICKNESS_CHUNK", 7)  # uneven split
+    assert mesh_mod.min_wall_mm(sphere) == whole

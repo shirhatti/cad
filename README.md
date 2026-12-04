@@ -9,6 +9,7 @@ Personal CAD projects designed with OpenSCAD and sliced with Orca Slicer.
 Each project is in its own subdirectory under `projects/`:
 
 - [rack](./projects/rack/) - 1U rack shelf device mounts (Apple TV mount, retention strap, WiiM Amp bracket)
+- [hanuman](./projects/hanuman/) - Hanuman bas-relief generated from line art (flat back, contoured top)
 
 ## Quick Start
 
