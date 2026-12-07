@@ -1,5 +1,6 @@
 """Shared fixtures for the scad-tools test suite."""
 
+import os
 import shutil
 from pathlib import Path
 
@@ -10,6 +11,15 @@ from click.testing import CliRunner
 requires_openscad = pytest.mark.skipif(
     shutil.which("openscad") is None, reason="OpenSCAD not on PATH"
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_outer_git_repo(monkeypatch):
+    """Drop the GIT_* variables git exports to hooks (GIT_DIR, GIT_INDEX_FILE,
+    ...). Under pre-commit they point at this repo, so a test's own `git init`
+    / `git add` in a temp dir would otherwise write into this repo's index."""
+    for var in [v for v in os.environ if v.startswith("GIT_")]:
+        monkeypatch.delenv(var)
 
 
 @pytest.fixture

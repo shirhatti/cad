@@ -17,7 +17,7 @@ sha256 = "4d81b816058ee7a60128b7fd25f13ac642e8adc68490140d3cb600f3aea26a98"
 bin = "openscad"
 
 [tools.orcaslicer]
-version = "2.3.1"
-url = "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.3.1/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.3.1.AppImage"
-sha256 = "f199e5408914efdbbbfa4fd6752cd6ad4727209b488bc47bff9a0da5f053a701"
+version = "2.4.2"
+url = "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.4.2/OrcaSlicer_Linux_AppImage_Ubuntu2404_V2.4.2.AppImage"
+sha256 = "d12fb8c8eac1aecd2dfb6377acd48f994f8fa439ed5292fa532dd82880f029fd"
 bin = "orca-slicer"

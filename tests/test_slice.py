@@ -174,3 +174,16 @@ def test_slice_fails_when_slicer_ignores_a_model_setting(runner, tmp_path, monke
     result = runner.invoke(cli, ["slice", "-j", "1"])
     assert result.exit_code == 1, result.output
     assert "process.enable_support: profile has '0', slicer used '1'" in result.output
+
+
+def test_find_orca_slicer_prefers_path_over_the_macos_app(tmp_path, monkeypatch):
+    from scripts import scad_tools
+
+    fake = fake_bin(tmp_path, "orca-slicer", "exit 0")
+    monkeypatch.setenv("PATH", f"{Path(fake).parent}:/usr/bin:/bin")
+    monkeypatch.setattr(scad_tools.sys, "platform", "darwin")
+    monkeypatch.setattr(scad_tools.Path, "exists", lambda self: True)  # as if the app were installed
+    assert scad_tools.find_orca_slicer() == fake
+
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")  # no orca-slicer on PATH: fall back to the app
+    assert scad_tools.find_orca_slicer().endswith("OrcaSlicer.app/Contents/MacOS/OrcaSlicer")

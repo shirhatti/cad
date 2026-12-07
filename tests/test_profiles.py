@@ -189,3 +189,15 @@ def test_model_settings_errors(tmp_path, write, body, match):
     pyproject = write("pyproject.toml", f'[tool.scad-tools.slice.settings."p/a.scad"]\n{body}\n')
     with pytest.raises(click.ClickException, match=match):
         P.load_model_settings(tmp_path, FLAT, pyproject)
+
+
+def test_orca_profiles_commit_reads_a_staged_repin(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    git("init", "-q", cwd=tmp_path)
+    assert P.orca_profiles_commit() is None  # nothing pinned
+    old, new = "1" * 40, "2" * 40
+    git("update-index", "--add", "--cacheinfo", f"160000,{old},.orca-slicer", cwd=tmp_path)
+    git("commit", "-qm", "pin", cwd=tmp_path)
+    git("update-index", "--cacheinfo", f"160000,{new},.orca-slicer", cwd=tmp_path)  # staged, not committed
+    P.orca_profiles_commit.cache_clear()
+    assert P.orca_profiles_commit() == new

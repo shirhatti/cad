@@ -53,12 +53,14 @@ META_KEYS = {
     "version", "is_custom_defined",
 }
 
-# Settings OrcaSlicer 2.3.1's CLI is observed to rewrite after loading a
-# complete profile. Each maps to why, so a new mismatch fails loudly instead.
+# Settings OrcaSlicer's CLI (2.3.1, still in 2.4.2) is observed to rewrite
+# after loading a complete profile. Each maps to why, so a new mismatch fails
+# loudly instead.
 SLICER_ADJUSTED = {
     "machine_max_acceleration_x": "CLI caps machine limits at 6000 for Bambu printers",
     "machine_max_acceleration_y": "CLI caps machine limits at 6000 for Bambu printers",
     "machine_max_acceleration_travel": "CLI caps machine limits at 6000 for Bambu printers",
+    "extruder_printable_height": "2.4 fills the profile's empty per-extruder list with 0 (no per-extruder limit)",
 }
 
 
@@ -321,12 +323,14 @@ def local_override_keys(profiles: dict[str, Path] = ORCA_PROFILES) -> dict[str, 
 @functools.cache
 def orca_profiles_commit() -> str | None:
     """
-    The commit the .orca-slicer submodule is pinned to at HEAD (its gitlink),
-    readable without the submodule being checked out. None outside a git
-    checkout or if the submodule isn't recorded.
+    The commit the .orca-slicer submodule is pinned to (its gitlink),
+    readable without the submodule being checked out. Read from the index,
+    so a staged re-pin takes effect before it's committed (in a clean
+    checkout, as in CI, that's HEAD's). None outside a git checkout or if the
+    submodule isn't recorded.
     """
     result = subprocess.run(
-        ["git", "rev-parse", f"HEAD:{ORCA_SUBMODULE}"], capture_output=True, text=True
+        ["git", "rev-parse", f":{ORCA_SUBMODULE}"], capture_output=True, text=True
     )
     return result.stdout.strip() if result.returncode == 0 else None
 
@@ -375,7 +379,7 @@ def fetch(remote: str) -> None:
     """
     sha = orca_profiles_commit()
     if not sha:
-        raise click.ClickException(f"No {ORCA_SUBMODULE} submodule pinned at HEAD (not in the repo root?)")
+        raise click.ClickException(f"No {ORCA_SUBMODULE} submodule pinned (not in the repo root?)")
 
     dest = ORCA_SUBMODULE
     dest.mkdir(exist_ok=True)

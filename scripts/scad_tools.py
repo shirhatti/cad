@@ -853,18 +853,18 @@ def get_slice_exclusions(base_path: Path) -> dict[str, str]:
 
 def find_orca_slicer() -> str:
     """
-    Find OrcaSlicer binary, checking platform-specific locations.
+    Find the OrcaSlicer binary: `orca-slicer` on PATH first (where
+    `toolchain install` links the pinned build, and where tests put a fake),
+    then the standard macOS app.
     """
-    # macOS: Check standard app location
+    orca = shutil.which("orca-slicer")
+    if orca:
+        return orca
+
     if sys.platform == "darwin":
         macos_path = Path("/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer")
         if macos_path.exists():
             return str(macos_path)
-
-    # Linux/PATH fallback
-    orca = shutil.which("orca-slicer")
-    if orca:
-        return orca
 
     raise click.ClickException(
         "OrcaSlicer not found. Run `uv run scad-tools toolchain install orcaslicer` (Linux) "

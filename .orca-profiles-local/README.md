@@ -30,9 +30,10 @@ So `scad-tools slice` flattens each profile first (`scripts/profiles.py`):
 
 After slicing, every flattened setting is compared with the settings the slicer
 recorded in the 3MF (`Metadata/project_settings.config`). A mismatch fails the
-slice, so if the slicer ever stops applying a profile, CI goes red. Three machine
-acceleration limits that the 2.3.1 CLI caps at 6000 are allowlisted in
-`SLICER_ADJUSTED`, each with a reason.
+slice, so if the slicer ever stops applying a profile, CI goes red. Settings the
+CLI is known to rewrite are allowlisted in `SLICER_ADJUSTED`, each with a reason:
+three machine acceleration limits it caps at 6000, and (since 2.4) an empty
+per-extruder printable height it fills with 0.
 
 Useful commands:
 
@@ -53,10 +54,10 @@ the print-in-place phone case) goes in `pyproject.toml` under
 
 ### Process (`0.20mm Standard @BBL A1.json`)
 - `enable_support: 1`: auto supports. Upstream defaults to off.
-- `tree_support_adaptive_layer_height: 0` and `independent_support_layer_height: 0`:
-  constant 0.2 mm layers. Adaptive support layers gave variable 0.04–0.28 mm
-  layers and extra layers on complex geometry.
-- `skeleton_infill_line_width` / `skin_infill_line_width: 0.45`.
+- `independent_support_layer_height: 0`: constant 0.2 mm layers. Adaptive
+  support layers gave variable 0.04–0.28 mm layers and extra layers on complex
+  geometry. (Up to 2.3.1 this also needed `tree_support_adaptive_layer_height: 0`;
+  2.4 removed that setting.)
 
 `profiles lint` warns about any override that equals the value it would inherit
 anyway. That's how the earlier "match Bambu Studio" speed, arc-fitting,
@@ -84,7 +85,8 @@ overrides. The numbers in `print-metrics.json` are the current ones.
 **Layer count / adaptive layer fix.** A complex model (rack mount) sliced to 137
 layers with variable heights (0.04–0.28 mm), against 104 constant 0.2 mm layers
 in Bambu Studio. `independent_support_layer_height: 0` (with
-`tree_support_adaptive_layer_height: 0`) made the CLI produce 104 layers too.
+`tree_support_adaptive_layer_height: 0`, a setting 2.4 later removed) made the
+CLI produce 104 layers too.
 
 **Time estimates.** The CLI's estimates were then far off Bambu Studio's (10 mm
 cube: 341 s vs 790 s; rack mount: about 8.3 h vs 3.7 h), because the CLI was
@@ -95,16 +97,17 @@ times when judging a profile change.
 ## Updating
 
 Keep the submodule pinned to the OrcaSlicer **release tag** matching the
-`[tools.orcaslicer]` version in `toolchain.toml` (currently `v2.3.1`), not to
+`[tools.orcaslicer]` version in `toolchain.toml` (currently `v2.4.2`), not to
 `main`. Profiles from a newer development tree can use keys or values the
 pinned slicer binary doesn't understand. Bump both together:
 
 ```bash
 # 1. Update version/url/sha256 under [tools.orcaslicer] in toolchain.toml
-# 2. Re-pin the submodule to the matching tag (no full clone needed)
+# 2. Re-pin the submodule to the matching tag (no full clone needed). The
+#    staged pin is what `profiles fetch` and slicing use, so you can test
+#    before committing.
 sha=$(git ls-remote https://github.com/OrcaSlicer/OrcaSlicer.git 'refs/tags/vX.Y.Z' 'refs/tags/vX.Y.Z^{}' | tail -1 | cut -f1)
 git update-index --cacheinfo "160000,$sha,.orca-slicer"
-git commit -m "Bump OrcaSlicer to X.Y.Z"
 # 3. Fetch the new profiles, lint, and re-slice everything
 uv run scad-tools profiles fetch
 just profiles-lint

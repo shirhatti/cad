@@ -80,15 +80,15 @@ supports = false
 
 [tool.scad-tools.expect.models."desk/lenovo_135w_adapter_clamp.scad"]
 bodies = 2             # a set of clamps on one plate
-max_time = "55m"
+max_time = "1h00m"
 max_filament_g = 20
 
 [tool.scad-tools.expect.models."rack/apple_tv_retention_bracket.scad"]
-max_time = "2h20m"
+max_time = "3h05m"         # 2.4 defaults to tree supports, which estimate slower here
 max_filament_g = 62
 
 [tool.scad-tools.expect.models."rack/wiim_amp_retention_bracket.scad"]
-max_time = "5h25m"
+max_time = "6h25m"         # 2.4 defaults to tree supports, which estimate slower here
 max_filament_g = 160
 
 [tool.scad-tools.expect.models."binder/dual_phone_case.scad"]
@@ -98,7 +98,7 @@ max_filament_g = 103
 supports = false       # designed support-free (gussets + 45° chamfers)
 
 [tool.scad-tools.expect.models."wall/elitemini_800_g9_wall_mount.scad"]
-max_time = "4h40m"
+max_time = "5h10m"
 max_filament_g = 140
 
 # Rangoli moulds: budgets are for one wedge (the default part, printed N times)
