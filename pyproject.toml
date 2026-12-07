@@ -117,7 +117,27 @@ max_time = "1h11m"
 max_filament_g = 27
 supports = false       # designed support-free (prints ties-down)
 
-[tool.scad-tools.expect.models."hanuman/hanuman_relief.scad"]
+[tool.scad-tools.expect.models."torana/hanuman_relief.scad"]
 max_time = "2h55m"
 max_filament_g = 45
+supports = false       # flat back on the bed; the top is a heightfield, nothing overhangs
+
+[tool.scad-tools.expect.models."torana/garuda_relief.scad"]
+max_time = "3h20m"
+max_filament_g = 50
+supports = false       # flat back on the bed; the top is a heightfield, nothing overhangs
+
+[tool.scad-tools.expect.models."torana/chakra_relief.scad"]
+max_time = "35m"
+max_filament_g = 7
+supports = false       # flat back on the bed; the top is a heightfield, nothing overhangs
+
+[tool.scad-tools.expect.models."torana/shankha_relief.scad"]
+max_time = "30m"
+max_filament_g = 6
+supports = false       # flat back on the bed; the top is a heightfield, nothing overhangs
+
+[tool.scad-tools.expect.models."torana/om_relief.scad"]
+max_time = "32m"
+max_filament_g = 6
 supports = false       # flat back on the bed; the top is a heightfield, nothing overhangs

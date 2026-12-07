@@ -1,26 +1,21 @@
-// Unit tests for the Hanuman bas-relief
+// Shared unit tests for the torana's heightmap reliefs
 //
-// Checks the generated heightmap constants and that the Customizer's
-// size and depth ranges stay printable and inside the outline prism.
+// A <name>_relief_test.scad sets RENDER_RELIEF = false, includes its model,
+// sets RELIEF_NAME and the Customizer maxima below, then includes this.
 //
-// Run with: just test
+//   RELIEF_NAME  e.g. "Hanuman"
+//   MAX_HEIGHT   figure_height slider maximum, mm
+//   MAX_DEPTH    relief_depth slider maximum, %
+//   MAX_BASE     base_thickness slider maximum, mm
 
-/* [Hidden] */
+BED = 256;  // Bambu Lab A1 plate, mm
 
-RENDER_RELIEF = false;
-include <hanuman_relief.scad>
-
-echo("=== Hanuman Relief Tests ===");
-
-BED = 256;          // Bambu Lab A1 plate, mm
-MAX_HEIGHT = 240;   // figure_height slider maximum
-MAX_DEPTH = 200;    // relief_depth slider maximum, %
-MAX_BASE = 5;       // base_thickness slider maximum
+echo(str("=== ", RELIEF_NAME, " Relief Tests ==="));
 
 // The generator's output is sane.
 assert(HEIGHTMAP_W > 100 && HEIGHTMAP_H > 100, "FAIL: heightmap is suspiciously small");
 assert(HEIGHTMAP_FIGURE_H == HEIGHTMAP_H - 2, "FAIL: heightmap should hug the figure with a 1 px border");
-assert(HEIGHTMAP_RELIEF_MAX > 2 && HEIGHTMAP_RELIEF_MAX < 20,
+assert(HEIGHTMAP_RELIEF_MAX > 1 && HEIGHTMAP_RELIEF_MAX < 20,
     str("FAIL: relief max ", HEIGHTMAP_RELIEF_MAX, " mm is out of range"));
 echo("PASS: heightmap constants are sane");
 
@@ -28,10 +23,11 @@ echo("PASS: heightmap constants are sane");
 assert(abs(relief_mm - HEIGHTMAP_RELIEF_MAX) < 1e-6, "FAIL: default relief isn't the designed depth");
 echo("PASS: defaults reproduce the designed relief");
 
-// The largest figure fits on the plate.
+// The largest size fits on the plate.
 _max_w = MAX_HEIGHT * (HEIGHTMAP_W - 2) / HEIGHTMAP_FIGURE_H;
-assert(_max_w < BED && MAX_HEIGHT < BED, str("FAIL: ", _max_w, " x ", MAX_HEIGHT, " mm overflows the plate"));
-echo(str("PASS: largest figure (", _max_w, " x ", MAX_HEIGHT, " mm) fits the plate"));
+assert(_max_w < BED - 10 && MAX_HEIGHT < BED - 10,
+    str("FAIL: ", _max_w, " x ", MAX_HEIGHT, " mm doesn't fit the plate with a margin"));
+echo(str("PASS: largest size (", _max_w, " x ", MAX_HEIGHT, " mm) fits the plate"));
 
 // The tallest relief stays inside the outline prism's cut.
 _max_total = MAX_BASE + HEIGHTMAP_RELIEF_MAX * MAX_DEPTH / 100 * MAX_HEIGHT / HEIGHTMAP_DESIGN_HEIGHT;
@@ -43,4 +39,4 @@ echo("PASS: deepest relief fits inside the outline prism");
 assert(relief_mm / 254 < 0.05, str("FAIL: height step ", relief_mm / 254, " mm is too coarse"));
 echo("PASS: height steps are finer than a layer");
 
-echo("=== All Hanuman relief tests passed ===");
+echo(str("=== All ", RELIEF_NAME, " relief tests passed ==="));

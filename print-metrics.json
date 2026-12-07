@@ -85,50 +85,9 @@
       "layers": 100,
       "max_bridge_mm": 0.0,
       "overhang_wall_pct": 0.0,
-      "support_pct": 5.4,
+      "support_pct": 8.9,
       "supports": true,
-      "time_s": 2820
-    }
-  },
-  "hanuman/hanuman_relief.scad": {
-    "mesh": {
-      "bed_contact_mm2": 10347.8,
-      "bodies": 1,
-      "fits_plate": true,
-      "min_wall_mm": 1.74,
-      "overhang_mm2": 0.0,
-      "size_mm": [
-        137.69,
-        150.22,
-        10.43
-      ],
-      "triangles": 730144,
-      "volume_cm3": 65.74,
-      "watertight": true
-    },
-    "slice": {
-      "bridge_pct": 0.0,
-      "features": [
-        "Bottom surface",
-        "Custom",
-        "Gap infill",
-        "Inner wall",
-        "Internal Bridge",
-        "Internal solid infill",
-        "Outer wall",
-        "Sparse infill",
-        "Top surface"
-      ],
-      "filament_g": 39.0,
-      "filament_m": 13.07,
-      "fits_plate": true,
-      "height_mm": 10.4,
-      "layers": 52,
-      "max_bridge_mm": 0.0,
-      "overhang_wall_pct": 0.0,
-      "support_pct": 0.0,
-      "supports": false,
-      "time_s": 9124
+      "time_s": 3051
     }
   },
   "rack/apple_tv_retention_bracket.scad": {
@@ -165,16 +124,16 @@
         "Support interface",
         "Top surface"
       ],
-      "filament_g": 53.8,
-      "filament_m": 18.04,
+      "filament_g": 55.0,
+      "filament_m": 18.44,
       "fits_plate": true,
       "height_mm": 38.0,
       "layers": 190,
       "max_bridge_mm": 0.0,
       "overhang_wall_pct": 0.1,
-      "support_pct": 11.9,
+      "support_pct": 29.1,
       "supports": true,
-      "time_s": 7381
+      "time_s": 9759
     }
   },
   "rack/wiim_amp_retention_bracket.scad": {
@@ -211,16 +170,16 @@
         "Support interface",
         "Top surface"
       ],
-      "filament_g": 137.6,
-      "filament_m": 46.13,
+      "filament_g": 120.4,
+      "filament_m": 40.38,
       "fits_plate": true,
       "height_mm": 66.0,
       "layers": 330,
       "max_bridge_mm": 0.0,
       "overhang_wall_pct": 0.1,
-      "support_pct": 27.6,
+      "support_pct": 31.3,
       "supports": true,
-      "time_s": 16887
+      "time_s": 20119
     }
   },
   "rangoli/genda_mandala.scad": {
@@ -263,7 +222,7 @@
       },
       "support_pct": 0.0,
       "supports": false,
-      "time_s": 3726
+      "time_s": 3916
     }
   },
   "rangoli/kamal_mandala.scad": {
@@ -307,7 +266,7 @@
       },
       "support_pct": 0.0,
       "supports": false,
-      "time_s": 3949
+      "time_s": 4138
     }
   },
   "rangoli/phool_mandala.scad": {
@@ -350,7 +309,7 @@
       },
       "support_pct": 0.0,
       "supports": false,
-      "time_s": 5904
+      "time_s": 6260
     }
   },
   "test/test_cube.scad": {
@@ -393,6 +352,211 @@
       "time_s": 785
     }
   },
+  "torana/chakra_relief.scad": {
+    "mesh": {
+      "bed_contact_mm2": 1889.7,
+      "bodies": 1,
+      "fits_plate": true,
+      "min_wall_mm": 1.09,
+      "overhang_mm2": 0.0,
+      "size_mm": [
+        63.58,
+        60.1,
+        5.5
+      ],
+      "triangles": 362144,
+      "volume_cm3": 6.82,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 5.6,
+      "filament_m": 1.88,
+      "fits_plate": true,
+      "height_mm": 5.4,
+      "layers": 27,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 1788
+    }
+  },
+  "torana/garuda_relief.scad": {
+    "mesh": {
+      "bed_contact_mm2": 11533.8,
+      "bodies": 1,
+      "fits_plate": true,
+      "min_wall_mm": 1.32,
+      "overhang_mm2": 0.0,
+      "size_mm": [
+        158.47,
+        150.22,
+        11.36
+      ],
+      "triangles": 813202,
+      "volume_cm3": 71.82,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 42.9,
+      "filament_m": 14.39,
+      "fits_plate": true,
+      "height_mm": 11.4,
+      "layers": 57,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 10261
+    }
+  },
+  "torana/hanuman_relief.scad": {
+    "mesh": {
+      "bed_contact_mm2": 10347.8,
+      "bodies": 1,
+      "fits_plate": true,
+      "min_wall_mm": 1.74,
+      "overhang_mm2": 0.0,
+      "size_mm": [
+        137.69,
+        150.22,
+        10.43
+      ],
+      "triangles": 730144,
+      "volume_cm3": 65.74,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 39.0,
+      "filament_m": 13.07,
+      "fits_plate": true,
+      "height_mm": 10.4,
+      "layers": 52,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 9335
+    }
+  },
+  "torana/om_relief.scad": {
+    "mesh": {
+      "bed_contact_mm2": 1599.5,
+      "bodies": 1,
+      "fits_plate": true,
+      "min_wall_mm": 1.2,
+      "overhang_mm2": 0.0,
+      "size_mm": [
+        45.1,
+        45.1,
+        7.21
+      ],
+      "triangles": 668250,
+      "volume_cm3": 6.45,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 5.2,
+      "filament_m": 1.73,
+      "fits_plate": true,
+      "height_mm": 7.2,
+      "layers": 36,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 1633
+    }
+  },
+  "torana/shankha_relief.scad": {
+    "mesh": {
+      "bed_contact_mm2": 1471.2,
+      "bodies": 1,
+      "fits_plate": true,
+      "min_wall_mm": 1.09,
+      "overhang_mm2": 0.0,
+      "size_mm": [
+        52.93,
+        60.13,
+        5.89
+      ],
+      "triangles": 288582,
+      "volume_cm3": 5.71,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 4.5,
+      "filament_m": 1.5,
+      "fits_plate": true,
+      "height_mm": 5.8,
+      "layers": 29,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 1562
+    }
+  },
   "wall/elitemini_800_g9_wall_mount.scad": {
     "mesh": {
       "bed_contact_mm2": 16352.1,
@@ -426,16 +590,16 @@
         "Support interface",
         "Top surface"
       ],
-      "filament_g": 122.9,
-      "filament_m": 41.19,
+      "filament_g": 112.7,
+      "filament_m": 37.79,
       "fits_plate": true,
       "height_mm": 42.0,
       "layers": 210,
       "max_bridge_mm": 0.0,
       "overhang_wall_pct": 0.1,
-      "support_pct": 19.9,
+      "support_pct": 22.4,
       "supports": true,
-      "time_s": 14813
+      "time_s": 16086
     }
   }
 }
