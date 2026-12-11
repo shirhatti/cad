@@ -15,6 +15,7 @@ from scripts.scad_tools import cli
 def built(runner, tmp_path, write, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_REPOSITORY", "me/cad")
+    monkeypatch.setenv("GITHUB_REF_NAME", "main")  # CI sets it to the branch
     write("projects/p/thing.scad", "// A thing\n// It is a box.\n\ncube(1);\n")
     write("projects/p/unrendered.scad", "cube(1);\n")
     write("site/index.html", "<html></html>")
