@@ -136,6 +136,25 @@ def test_slice_passes_flattened_profiles_and_writes_metrics(runner, tmp_path, mo
     assert (metrics["time_s"], metrics["filament_g"]) == (3600, 10.0)
 
 
+def test_slice_reuses_a_cached_slice_and_skips_temp_files(runner, tmp_path, monkeypatch):
+    args_log = setup_slice_project(tmp_path, monkeypatch)
+    # Left behind by a render killed mid-write (see temp_output): not a model
+    (tmp_path / "artifacts/stl/.proj__model.123.456.stl").write_text("solid partial\n")
+    first = runner.invoke(cli, ["slice", "-j", "1"])
+    assert first.exit_code == 0, first.output
+    assert "Sliced 1 model(s)" in first.output
+
+    args_log.unlink()
+    (tmp_path / "artifacts/gcode/proj__model.3mf").unlink()
+    second = runner.invoke(cli, ["slice", "-j", "1"])
+    assert second.exit_code == 0, second.output
+    assert "local cache hit" in second.output
+    assert not args_log.exists()  # the slicer never ran
+    assert (tmp_path / "artifacts/gcode/proj__model.3mf").exists()
+    metrics = json.loads((tmp_path / "artifacts/metrics/proj__model.slice.json").read_text())
+    assert metrics["time_s"] == 3600
+
+
 def test_slice_fails_when_slicer_ignores_a_setting(runner, tmp_path, monkeypatch):
     setup_slice_project(tmp_path, monkeypatch, {"filament_density": ["0"]})
     result = runner.invoke(cli, ["slice", "-j", "1"])

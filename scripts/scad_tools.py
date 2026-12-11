@@ -46,15 +46,15 @@ import tempfile
 import threading
 import tomllib
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Iterable, TypeVar
 
 import click
-import oras.client
 
+from scripts import local_cache
 from scripts.expect import evaluate, expectations_for, format_duration, load_expectations
-from scripts.mesh import bed_size, mesh_metrics
 from scripts.profiles import (
     ORCA_MACHINE_PROFILE,
     apply_model_settings,
@@ -144,6 +144,50 @@ def openscad_render_args(openscad: str) -> tuple[str, ...]:
     if "--backend" in result.stdout + result.stderr:
         return ("--backend=manifold",)
     return ()
+
+
+@functools.cache
+def openscad_binstl_args(openscad: str) -> tuple[str, ...]:
+    """
+    Args selecting binary STL, where this OpenSCAD supports it.
+
+    Binary STL is ~5x smaller than ASCII (40 MB vs 190 MB for a relief) and
+    much faster to load, so the viewers use it. The build artifacts stay ASCII:
+    binary stores float32 vertices, and on the rangoli moulds two nearly
+    coincident vertices collapse into one, so the mesh checks would see a
+    non-watertight mesh that the double-precision ASCII export doesn't have.
+    """
+    result = subprocess.run([openscad, "--help"], capture_output=True, text=True)
+    if "binstl" in result.stdout + result.stderr:
+        return ("--export-format", "binstl")
+    return ()
+
+
+def stl_command(openscad: str, scad_file: Path, out: Path, binary: bool = False) -> list[str]:
+    """OpenSCAD argv (after the binary) rendering scad_file to an STL at out."""
+    fmt = openscad_binstl_args(openscad) if binary else ()
+    return [*openscad_render_args(openscad), *fmt, "-o", str(out), str(scad_file)]
+
+
+def preview_command(openscad: str, scad_file: Path, out: Path) -> list[str]:
+    """OpenSCAD argv (after the binary) rendering scad_file's PNG preview to out."""
+    return [*openscad_render_args(openscad), "-o", str(out), *PREVIEW_ARGS, str(scad_file)]
+
+
+def temp_output(path: Path) -> Path:
+    """
+    A sibling temp path with the same extension (OpenSCAD picks the export
+    format from it). Outputs are written there and renamed into place, so a
+    reader (the dev server, a concurrent slice) never sees a partial file.
+    """
+    return path.with_name(f".{path.stem}.{os.getpid()}.{threading.get_ident()}{path.suffix}")
+
+
+def render_cache_key(scad_file: Path, openscad: str, binary: bool = False) -> str:
+    """Content key for a model's render: its source, includes, and the OpenSCAD build."""
+    version_hash = compute_string_hash(get_openscad_version(openscad))[:8]
+    stl_format = "bin" if binary and openscad_binstl_args(openscad) else "ascii"
+    return f"{version_hash}-{stl_format}-{compute_model_hash(scad_file)[:16]}"
 
 
 def run_openscad(openscad: str, args: list[str]) -> subprocess.CompletedProcess:
@@ -237,12 +281,15 @@ def get_cache_config() -> dict | None:
 
 
 def compute_file_hash(file_path: Path) -> str:
-    """Compute SHA256 hash of a file."""
-    sha256 = hashlib.sha256()
+    """
+    Compute SHA256 hash of a file.
+
+    file_digest reads in 256 KB blocks and hashes without the GIL. With small
+    reads (it was 8 KB), threads hashing big STLs at once spent most of their
+    time handing the GIL back and forth: 4 threads took 5x longer than 1.
+    """
     with open(file_path, "rb") as f:
-        for chunk in iter(lambda: f.read(8192), b""):
-            sha256.update(chunk)
-    return sha256.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 _INCLUDE_RE = re.compile(r"\b(?:include|use)\s*<([^>]+)>")
@@ -309,6 +356,14 @@ def compute_model_hash(scad_file: Path) -> str:
     return sha256.hexdigest()
 
 
+def source_weight(scad_file: Path) -> int:
+    """Bytes of a model's source and dependencies: a rough proxy for render cost."""
+    try:
+        return scad_file.stat().st_size + sum(d.stat().st_size for d in find_scad_dependencies(scad_file))
+    except OSError:
+        return 0
+
+
 def compute_string_hash(s: str) -> str:
     """Compute SHA256 hash of a string."""
     return hashlib.sha256(s.encode()).hexdigest()
@@ -327,12 +382,15 @@ def get_openscad_version(openscad: str) -> str:
 
 
 @functools.cache
-def get_oras_client(registry: str) -> oras.client.OrasClient:
+def get_oras_client(registry: str) -> "oras.client.OrasClient":
     """
     Get an ORAS client configured for the given registry.
 
     Authentication is handled via environment (GITHUB_TOKEN for GHCR).
+    Imported here, not at the top: it costs ~0.1 s, and only CI caches to GHCR.
     """
+    import oras.client
+
     client = oras.client.OrasClient()
 
     # Authenticate with GHCR using GITHUB_TOKEN if available
@@ -543,9 +601,15 @@ def render_single_model(
     openscad: str,
     cache_config: dict | None,
     log: TaskLog,
+    slots: threading.Semaphore | None = None,
 ) -> bool:
     """
-    Render a single model to STL and PNG, with optional caching.
+    Render a single model to STL and PNG, with caching.
+
+    The local cache (scripts/local_cache.py) is checked first, then GHCR when
+    configured; a fresh render is stored in both. The STL and the preview are
+    rendered concurrently, each to a temp file renamed into place; `slots`
+    caps the OpenSCAD processes running at once across concurrent calls.
 
     Returns True on success, False on failure.
     """
@@ -561,8 +625,14 @@ def render_single_model(
 
     stl_file = stl_dir / f"{out_name}.stl"
     png_file = preview_dir / f"{out_name}.png"
+    stl_name, png_name = f"{out_name}.stl", f"{out_name}.png"
 
-    # Check cache if enabled
+    local_key = render_cache_key(scad_file, openscad)
+    if local_cache.restore("renders", local_key, {stl_name: stl_file, png_name: png_file}):
+        log.echo(f"{out_name}: ✓ local cache hit", fg="green")
+        return True
+
+    # Check GHCR cache if enabled
     if cache_config:
         file_hash = compute_model_hash(scad_file)  # includes dependencies
         version_hash = compute_string_hash(get_openscad_version(openscad))[:8]
@@ -581,55 +651,71 @@ def render_single_model(
             temp_path = Path(temp_dir)
             if oras_pull(oci_ref, temp_path, registry):
                 # Cache hit - copy files to output
-                cached_stl = temp_path / f"{out_name}.stl"
-                cached_png = temp_path / f"{out_name}.png"
+                cached_stl = temp_path / stl_name
+                cached_png = temp_path / png_name
                 if cached_stl.exists():
                     shutil.copy(cached_stl, stl_file)
                 if cached_png.exists():
                     shutil.copy(cached_png, png_file)
+                if cached_stl.exists() and cached_png.exists():
+                    local_cache.put("renders", local_key, {stl_name: stl_file, png_name: png_file})
                 log.echo(f"  ✓ Cache hit", fg="green")
                 return True
 
         log.echo(f"  ✗ Cache miss, rendering...")
 
-    # Render STL
-    log.echo(f"Rendering {scad_file} -> {stl_file}")
-    render_args = list(openscad_render_args(openscad))
-    result = run_openscad(openscad, [*render_args, "-o", str(stl_file), str(scad_file)])
-    if result.returncode != 0:
-        log.echo(f"  ✗ STL render failed: {openscad_output(result)}", fg="red", err=True)
-        return False
+    # Render the STL and the preview at once: they're independent, and the
+    # preview (a second full evaluation) otherwise doubles the wall time.
+    log.echo(f"Rendering {scad_file} -> {stl_file} + preview")
+    stl_tmp, png_tmp = temp_output(stl_file), temp_output(png_file)
+    slots = slots or threading.Semaphore(2)
 
-    # Render PNG preview
-    log.echo(f"Rendering preview -> {png_file}")
-    result = run_openscad(
-        openscad,
-        [*render_args, "-o", str(png_file), *PREVIEW_ARGS, str(scad_file)],
-    )
-    # OpenSCAD 2021 can't render offscreen: without a display it fails or
-    # writes an empty PNG (sometimes exiting 0), so check the file itself
-    if result.returncode != 0 or not png_file.exists() or png_file.stat().st_size == 0:
-        png_file.unlink(missing_ok=True)
-        log.echo(
-            "  ⚠ Preview render produced no image (continuing). If this OpenSCAD "
-            "can't render headless, run `uv run scad-tools toolchain install`.",
-            fg="yellow",
-        )
+    def run_slotted(args: list[str]) -> subprocess.CompletedProcess:
+        with slots:
+            return run_openscad(openscad, args)
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            stl_job = pool.submit(run_slotted, stl_command(openscad, scad_file, stl_tmp))
+            png_job = pool.submit(run_slotted, preview_command(openscad, scad_file, png_tmp))
+            result, png_result = stl_job.result(), png_job.result()
+        if result.returncode != 0 or not stl_tmp.exists():
+            log.echo(f"  ✗ STL render failed: {openscad_output(result)}", fg="red", err=True)
+            return False
+        os.replace(stl_tmp, stl_file)
+
+        # OpenSCAD 2021 can't render offscreen: without a display it fails or
+        # writes an empty PNG (sometimes exiting 0), so check the file itself
+        if png_result.returncode != 0 or not png_tmp.exists() or png_tmp.stat().st_size == 0:
+            png_file.unlink(missing_ok=True)
+            log.echo(
+                "  ⚠ Preview render produced no image (continuing). If this OpenSCAD "
+                "can't render headless, run `uv run scad-tools toolchain install`.",
+                fg="yellow",
+            )
+        else:
+            os.replace(png_tmp, png_file)
+    finally:
+        stl_tmp.unlink(missing_ok=True)
+        png_tmp.unlink(missing_ok=True)
 
     log.echo(f"  ✓ OK", fg="green")
+
+    if png_file.exists():  # only complete renders: a cache hit must restore both
+        local_cache.put("renders", local_key, {stl_name: stl_file, png_name: png_file})
 
     # Push to cache if enabled
     if cache_config and stl_file.exists():
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
             # Copy files to temp dir for push
-            shutil.copy(stl_file, temp_path / f"{out_name}.stl")
+            shutil.copy(stl_file, temp_path / stl_name)
             if png_file.exists():
-                shutil.copy(png_file, temp_path / f"{out_name}.png")
+                shutil.copy(png_file, temp_path / png_name)
 
-            push_files = [str(temp_path / f"{out_name}.stl")]
+            push_files = [str(temp_path / stl_name)]
             if png_file.exists():
-                push_files.append(str(temp_path / f"{out_name}.png"))
+                push_files.append(str(temp_path / png_name))
 
             # Push to content-addressed tag
             if oras_push(oci_ref, push_files, registry):
@@ -662,15 +748,23 @@ def render(ctx: click.Context, output_dir: Path, openscad: str | None, jobs: int
 
     if cache_config:
         click.echo(f"ORAS caching enabled: {cache_config['registry']}")
-        get_openscad_version(openscad)  # warm the cache before threads race to fill it
+    # Warm the functools caches before threads race to fill them
+    get_openscad_version(openscad)
     openscad_render_args(openscad)
+    # One OpenSCAD process per job slot, whether it's an STL or a preview
+    slots = threading.Semaphore(jobs)
+
     def render_one(f: Path) -> bool:
         log = TaskLog()
-        ok = render_single_model(f, base_path, output_dir, openscad, cache_config, log)
+        ok = render_single_model(f, base_path, output_dir, openscad, cache_config, log, slots)
         flush_log(log)
         return ok
 
-    results = run_parallel(render_one, files, jobs)
+    # Likely-slowest first (by source + dependency bytes, which heightmaps
+    # dominate), so a big model doesn't start last and finish alone
+    order = sorted(files, key=source_weight, reverse=True)
+    by_file = dict(zip(order, run_parallel(render_one, order, jobs)))
+    results = [by_file[f] for f in files]
     failed = [f for f, ok in zip(files, results) if not ok]
 
     if failed:
@@ -991,6 +1085,33 @@ def compute_profiles_hash(flat_profiles: dict[str, Path]) -> str:
     return hasher.hexdigest()[:16]
 
 
+def cached_threemf_metrics(threemf: Path, pool: ProcessPoolExecutor | None = None) -> dict:
+    """
+    threemf_metrics, cached by the 3MF's content and the parser's code: it
+    walks the whole G-code in Python (seconds per model), and an unchanged
+    slice, the common case in `just snapshot`, needn't be walked again.
+    Fresh parses go to `pool` when given, since threads would serialize on
+    the GIL.
+    """
+    from scripts import slice_metrics
+
+    h = hashlib.sha256(compute_file_hash(threemf).encode())
+    h.update(Path(slice_metrics.__file__).read_bytes())
+    key = h.hexdigest()[:24]
+    entry = local_cache.get("slice-metrics", key, ["metrics.json"])
+    if entry:
+        try:
+            return json.loads((entry / "metrics.json").read_text())
+        except (OSError, ValueError):
+            pass
+    metrics = pool.submit(threemf_metrics, threemf).result() if pool else threemf_metrics(threemf)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "metrics.json"
+        path.write_text(json.dumps(metrics))
+        local_cache.put("slice-metrics", key, {"metrics.json": path})
+    return metrics
+
+
 def check_sliced_model(
     model_name: str,
     threemf: Path,
@@ -1000,6 +1121,7 @@ def check_sliced_model(
     metrics_dir: Path,
     log: TaskLog,
     overrides: dict[str, dict] | None = None,
+    pool: ProcessPoolExecutor | None = None,
 ) -> bool:
     """
     Post-slice checks on one 3MF (fresh or from the cache):
@@ -1014,7 +1136,7 @@ def check_sliced_model(
     ok = True
     try:
         errors, warnings = verify_effective_settings(flat, effective_settings(threemf), local_keys)
-        metrics = threemf_metrics(threemf)
+        metrics = cached_threemf_metrics(threemf, pool)
     except (OSError, KeyError, ValueError, zipfile.BadZipFile) as e:
         log.echo(f"  ✗ Can't read {threemf.name}: {e}", fg="red", err=True)
         return False
@@ -1084,16 +1206,21 @@ def slice_single_model(
     # Extract project/model from name (e.g., "rack__model" -> "rack/model")
     model_path = model_name.replace("__", "/")
 
-    # Check cache if enabled
-    if cache_config:
-        stl_hash = compute_file_hash(stl_file)
-        profiles_hash = compute_profiles_hash(flat_profiles)[:8]
-        slicer_hash = compute_string_hash(get_orca_version(orca_bin))[:8]
-        # The preview is embedded as the plate thumbnail, so it's part of the key.
-        preview_hash = compute_file_hash(preview_file) if preview_file.exists() else "no-preview"
-        recipe_hash = compute_string_hash(f"{SLICE_CACHE_VERSION}:{preview_hash}")[:8]
-        cache_tag = f"{slicer_hash}-{profiles_hash}-{stl_hash[:12]}-{recipe_hash}"
+    stl_hash = compute_file_hash(stl_file)
+    profiles_hash = compute_profiles_hash(flat_profiles)[:8]
+    slicer_hash = compute_string_hash(get_orca_version(orca_bin))[:8]
+    # The preview is embedded as the plate thumbnail, so it's part of the key.
+    preview_hash = compute_file_hash(preview_file) if preview_file.exists() else "no-preview"
+    recipe_hash = compute_string_hash(f"{SLICE_CACHE_VERSION}:{preview_hash}")[:8]
+    cache_tag = f"{slicer_hash}-{profiles_hash}-{stl_hash[:12]}-{recipe_hash}"
 
+    threemf_name, log_name = f"{model_name}.3mf", f"{model_name}.log"
+    if local_cache.restore("slices", cache_tag, {threemf_name: output_file, log_name: log_file}):
+        log.echo(f"Slicing {model_name}: ✓ local cache hit", fg="green")
+        return True
+
+    # Check GHCR cache if enabled
+    if cache_config:
         registry = cache_config["registry"]
         oci_base = (
             f"{registry}/{cache_config['repo_owner']}/"
@@ -1113,6 +1240,8 @@ def slice_single_model(
                     shutil.copy(cached_3mf, output_file)
                 if cached_log.exists():
                     shutil.copy(cached_log, log_file)
+                if cached_3mf.exists() and cached_log.exists():
+                    local_cache.put("slices", cache_tag, {threemf_name: output_file, log_name: log_file})
                 log.echo(f"  ✓ Cache hit", fg="green")
                 return True
 
@@ -1163,6 +1292,8 @@ def slice_single_model(
         except (OSError, ValueError, zipfile.BadZipFile) as e:
             log.echo(f"  ⚠ Failed to embed thumbnail (continuing): {e}", fg="yellow")
 
+    local_cache.put("slices", cache_tag, {threemf_name: output_file, log_name: log_file})
+
     # Push to cache if enabled
     if cache_config:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -1188,6 +1319,68 @@ def slice_single_model(
     return True
 
 
+def mesh_metrics(stl: Path, bed: tuple[float, float, float] | None = None) -> dict:
+    """scripts.mesh.mesh_metrics, imported on first use: trimesh and scipy
+    take ~0.4 s to import, which every other command would otherwise pay."""
+    from scripts.mesh import mesh_metrics as impl
+
+    return impl(stl, bed)
+
+
+def mesh_cache_key(stl: Path, bed: tuple[float, float, float] | None) -> str:
+    """Content key for an STL's mesh metrics: its bytes, the bed, and the checker's code."""
+    from importlib.metadata import version  # not `import trimesh`: that takes 0.4 s
+
+    h = hashlib.sha256()
+    h.update(compute_file_hash(stl).encode())
+    h.update(f"{bed}:{version('trimesh')}:".encode())
+    h.update((Path(__file__).parent / "mesh.py").read_bytes())
+    return h.hexdigest()[:24]
+
+
+def compute_mesh_metrics(
+    stls: dict[str, Path], bed: tuple[float, float, float] | None, jobs: int
+) -> dict[str, tuple[dict, bool]]:
+    """
+    {model: (metrics, from_cache)} for each STL. Cached metrics are reused;
+    the rest run in worker processes, since mesh checks are CPU-bound Python
+    that threads would serialize on the GIL.
+    """
+    results: dict[str, tuple[dict, bool]] = {}
+    with ThreadPoolExecutor(max_workers=jobs) as hashers:  # hashing runs without the GIL
+        keys = dict(zip(stls, hashers.map(lambda stl: mesh_cache_key(stl, bed), stls.values())))
+    todo = []
+    for model, stl in stls.items():
+        entry = local_cache.get("mesh", keys[model], ["metrics.json"])
+        try:
+            if entry:
+                results[model] = (json.loads((entry / "metrics.json").read_text()), True)
+                continue
+        except (OSError, ValueError):
+            pass
+        todo.append(model)
+    if not todo:
+        return results
+
+    workers = min(jobs, len(todo))
+    if workers > 1:
+        # Biggest first, so a large relief doesn't start last and run alone
+        todo.sort(key=lambda m: stls[m].stat().st_size, reverse=True)
+        ctx = multiprocessing.get_context("spawn")  # no fork with live threads
+        with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
+            computed = dict(zip(todo, pool.map(mesh_metrics, [stls[m] for m in todo], [bed] * len(todo))))
+    else:
+        computed = {m: mesh_metrics(stls[m], bed) for m in todo}
+
+    for model, metrics in computed.items():
+        results[model] = (metrics, False)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "metrics.json"
+            path.write_text(json.dumps(metrics))
+            local_cache.put("mesh", keys[model], {"metrics.json": path})
+    return results
+
+
 @cli.command()
 @click.option("--output-dir", type=click.Path(path_type=Path), default=Path("artifacts"))
 @jobs_option
@@ -1200,6 +1393,8 @@ def mesh(ctx: click.Context, output_dir: Path, jobs: int) -> None:
     <output-dir>/metrics/<model>.mesh.json. The build volume comes from the
     machine profile when the slicer profiles are fetched.
     """
+    from scripts.mesh import bed_size
+
     base_path = ctx.obj["base_path"]
     defaults, model_expectations = load_expectations(base_path)
     bed = None
@@ -1215,20 +1410,25 @@ def mesh(ctx: click.Context, output_dir: Path, jobs: int) -> None:
     metrics_dir = output_dir / "metrics"
     metrics_dir.mkdir(parents=True, exist_ok=True)
 
+    stls = {m: output_dir / "stl" / f"{m}.stl" for m in models}
+    metrics_by_model = compute_mesh_metrics(
+        {m: stl for m, stl in stls.items() if stl.exists()}, bed, jobs
+    )
+
     def check_one(model_name: str) -> bool:
         log = TaskLog()
-        stl = output_dir / "stl" / f"{model_name}.stl"
+        stl = stls[model_name]
         log.echo(f"Checking {model_name}...")
-        if not stl.exists():
+        if model_name not in metrics_by_model:
             log.echo(f"  ✗ STL not found: {stl} (run `scad-tools render` first)", fg="red", err=True)
             flush_log(log)
             return False
-        metrics = mesh_metrics(stl, bed)
+        metrics, cached = metrics_by_model[model_name]
         (metrics_dir / f"{model_name}.mesh.json").write_text(json.dumps(metrics, indent=2) + "\n")
         size = " × ".join(f"{v:g}" for v in metrics["size_mm"])
         log.echo(
             f"  · {size} mm, {metrics['bodies']} body(ies), thinnest wall {metrics['min_wall_mm']} mm, "
-            f"overhang {metrics['overhang_mm2']} mm²"
+            f"overhang {metrics['overhang_mm2']} mm²" + (" (cached)" if cached else "")
         )
         expected = expectations_for(model_rel_path(model_name), defaults, model_expectations)
         failures = evaluate("mesh", metrics, expected)
@@ -1287,7 +1487,8 @@ def slice(ctx: click.Context, output_dir: Path, jobs: int) -> None:
         click.secho("No STL files found. Run 'scad-tools render' first.", fg="red", err=True)
         sys.exit(1)
 
-    stl_files = sorted(stl_dir.glob("*.stl"))
+    # Not dotfiles: those are a render's temp outputs (see temp_output)
+    stl_files = sorted(p for p in stl_dir.glob("*.stl") if not p.name.startswith("."))
     if not stl_files:
         click.secho("No STL files found. Run 'scad-tools render' first.", fg="red", err=True)
         sys.exit(1)
@@ -1302,8 +1503,7 @@ def slice(ctx: click.Context, output_dir: Path, jobs: int) -> None:
         else:
             to_slice.append(model_name)
 
-    if cache_config:
-        get_orca_version(orca_bin)  # warm the cache before threads race to fill it
+    get_orca_version(orca_bin)  # warm the cache before threads race to fill it
 
     def slice_one(model_name: str) -> bool:
         log = TaskLog()
@@ -1321,12 +1521,14 @@ def slice(ctx: click.Context, output_dir: Path, jobs: int) -> None:
             threemf = output_dir / "gcode" / f"{model_name}.3mf"
             ok = check_sliced_model(
                 model_name, threemf, model_flat, model_keys, expected, output_dir / "metrics", log,
-                overrides,
+                overrides, pool,
             )
         flush_log(log)
         return ok
 
-    results = run_parallel(slice_one, to_slice, jobs)
+    # G-code metrics are CPU-bound Python: parse them in worker processes
+    with ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context("spawn")) as pool:
+        results = run_parallel(slice_one, to_slice, jobs)
     failed = [name for name, ok in zip(to_slice, results) if not ok]
     sliced = len(to_slice) - len(failed)
 
@@ -1341,176 +1543,6 @@ def slice(ctx: click.Context, output_dir: Path, jobs: int) -> None:
         sys.exit(1)
 
     click.echo(f"✓ Sliced {sliced} model(s) to {output_dir / 'gcode'}")
-
-
-# =============================================================================
-# Static Gallery Site
-# =============================================================================
-
-
-def humanize_name(name: str) -> str:
-    """Turn a basename like 'apple_tv_retention_bracket' into 'Apple Tv Retention Bracket'."""
-    return name.replace("_", " ").strip().title()
-
-
-def extract_model_metadata(scad_file: Path) -> tuple[str, str]:
-    """
-    Extract a display title and short description from a .scad file's header comment.
-
-    The first non-empty leading '//' comment line becomes the title. The first
-    paragraph after it (until a blank comment line) becomes the description.
-    Customizer directive comments (e.g. 'preview[...]') are ignored. Falls back
-    to a humanized file name when no header comment is present.
-    """
-    title = None
-    desc_lines: list[str] = []
-    seen_title = False
-
-    for line in scad_file.read_text().splitlines():
-        stripped = line.strip()
-        if stripped.startswith("//"):
-            text = stripped[2:].strip()
-            if text.startswith("preview[") or text.startswith("["):
-                continue
-            if not text:
-                # Blank comment line: ends the description paragraph once started
-                if seen_title and desc_lines:
-                    break
-                continue
-            if title is None:
-                title = text
-                seen_title = True
-            else:
-                desc_lines.append(text)
-        elif not stripped:
-            continue
-        else:
-            # Hit code (or a block comment) — header is done
-            break
-
-    if not title:
-        title = humanize_name(scad_file.stem)
-    return title, " ".join(desc_lines)
-
-
-def build_manifest(base_path: Path, artifacts_dir: Path) -> dict:
-    """Build the gallery manifest from rendered artifacts and source metadata."""
-    stl_dir = artifacts_dir / "stl"
-    preview_dir = artifacts_dir / "preview"
-    repo = os.environ.get("GITHUB_REPOSITORY")
-    ref = os.environ.get("GITHUB_REF_NAME", "main")
-
-    models = []
-    for scad_file in find_scad_files(base_path):
-        out_name = get_output_name(scad_file, base_path)
-        stl_file = stl_dir / f"{out_name}.stl"
-        if not stl_file.exists():
-            continue  # only include models that actually rendered
-
-        rel_path = scad_file.relative_to(base_path)
-        project = str(rel_path.parent)
-        title, description = extract_model_metadata(scad_file)
-
-        entry = {
-            "name": out_name,
-            "title": title,
-            "description": description,
-            "project": project,
-            "model": scad_file.stem,
-            "stl": f"models/{out_name}.stl",
-        }
-
-        png_file = preview_dir / f"{out_name}.png"
-        if png_file.exists():
-            entry["preview"] = f"previews/{out_name}.png"
-        if repo:
-            entry["source"] = (
-                f"https://github.com/{repo}/blob/{ref}/{base_path}/{rel_path}"
-            )
-
-        models.append(entry)
-
-    return {
-        "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "repo": repo,
-        "models": models,
-    }
-
-
-@cli.command()
-@click.option(
-    "--artifacts-dir",
-    type=click.Path(path_type=Path),
-    default=Path("artifacts"),
-    help="Directory containing rendered stl/ and preview/ output",
-)
-@click.option(
-    "--site-src",
-    type=click.Path(path_type=Path),
-    default=Path("site"),
-    help="Static frontend template directory",
-)
-@click.option(
-    "--output-dir",
-    type=click.Path(path_type=Path),
-    default=Path("_site"),
-    help="Output directory for the built site (Pages artifact root)",
-)
-@click.pass_context
-def gallery(
-    ctx: click.Context, artifacts_dir: Path, site_src: Path, output_dir: Path
-) -> None:
-    """Build the static three.js gallery site from rendered artifacts.
-
-    Copies the frontend template, the rendered STL/PNG files, and a generated
-    manifest.json into the output directory, ready to deploy to GitHub Pages.
-    Run `scad-tools render` first to populate the artifacts directory.
-    """
-    base_path = ctx.obj["base_path"]
-
-    if not site_src.exists():
-        raise click.ClickException(f"Site template not found: {site_src}")
-
-    # Fresh output directory
-    if output_dir.exists():
-        shutil.rmtree(output_dir)
-    output_dir.mkdir(parents=True)
-
-    # Copy static frontend (index.html, app.js, style.css, …)
-    for item in site_src.iterdir():
-        if item.is_file():
-            shutil.copy(item, output_dir / item.name)
-        elif item.is_dir():
-            shutil.copytree(item, output_dir / item.name)
-
-    # Build manifest and copy referenced assets
-    manifest = build_manifest(base_path, artifacts_dir)
-    models_out = output_dir / "models"
-    previews_out = output_dir / "previews"
-    models_out.mkdir(exist_ok=True)
-    previews_out.mkdir(exist_ok=True)
-
-    stl_dir = artifacts_dir / "stl"
-    preview_dir = artifacts_dir / "preview"
-    for entry in manifest["models"]:
-        shutil.copy(stl_dir / f"{entry['name']}.stl", models_out / f"{entry['name']}.stl")
-        if "preview" in entry:
-            shutil.copy(
-                preview_dir / f"{entry['name']}.png",
-                previews_out / f"{entry['name']}.png",
-            )
-
-    (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
-
-    # A .nojekyll file keeps GitHub Pages from mangling the static assets
-    (output_dir / ".nojekyll").write_text("")
-
-    count = len(manifest["models"])
-    click.secho(f"✓ Built gallery with {count} model(s) -> {output_dir}", fg="green")
-    if count == 0:
-        click.secho(
-            "  (no STL artifacts found — run 'scad-tools render' first)", fg="yellow"
-        )
 
 
 from scripts.toolchain import toolchain  # noqa: E402  (imports helpers above)
@@ -1528,6 +1560,14 @@ cli.add_command(profiles)
 from scripts.snapshot import metrics  # noqa: E402
 
 cli.add_command(metrics)
+
+from scripts.gallery import gallery  # noqa: E402
+
+cli.add_command(gallery)
+
+from scripts.dev import dev  # noqa: E402
+
+cli.add_command(dev)
 
 
 if __name__ == "__main__":

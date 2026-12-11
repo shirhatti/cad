@@ -112,6 +112,7 @@ def gcode_metrics(gcode: str) -> dict:
     extruded: dict[str, float] = {}
     longest_bridge = 0.0
     material_cells: list[set] = [set()]  # extruded grid cells per layer, newest last
+    below: set | None = None  # union of the earlier layers' cells, built once per layer
 
     for raw in gcode.splitlines():
         line = raw.strip()
@@ -123,6 +124,7 @@ def gcode_metrics(gcode: str) -> dict:
             elif line.startswith("; CHANGE_LAYER"):
                 layers += 1
                 material_cells = material_cells[-LOOKBACK_LAYERS:] + [set()]
+                below = None
             elif line.startswith("; Z_HEIGHT:"):
                 try:
                     max_z = max(max_z, float(line.split(":", 1)[1]))
@@ -155,9 +157,16 @@ def gcode_metrics(gcode: str) -> dict:
         if de > 0 and feature:
             extruded[feature] = extruded.get(feature, 0.0) + de
             if feature in BRIDGE_FEATURES:
-                below = set().union(*material_cells[:-1])
+                if below is None:  # earlier layers don't change within a layer
+                    below = set().union(*material_cells[:-1])
                 longest_bridge = max(longest_bridge, _unsupported_run(x, y, nx, ny, below))
-            material_cells[-1].update(_cell(px, py) for px, py in _samples(x, y, nx, ny)[1])
+            # The cells under each sample along the move: _samples + _cell,
+            # inlined (same arithmetic) since this runs for every extrusion
+            n = max(1, int(math.hypot(nx - x, ny - y) / SAMPLE_STEP_MM))
+            ddx, ddy = nx - x, ny - y
+            material_cells[-1].update(
+                (int((x + ddx * k / n) // GRID_MM), int((y + ddy * k / n) // GRID_MM)) for k in range(n + 1)
+            )
         x, y = nx, ny
 
     total = sum(extruded.values()) or 1.0

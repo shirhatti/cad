@@ -1,6 +1,9 @@
 """Mesh metrics on rendered STLs."""
 
+import numpy as np
+import pytest
 import trimesh
+from trimesh.proximity import longest_ray
 
 from scripts.mesh import bed_size, fits_bed, mesh_metrics
 
@@ -63,3 +66,27 @@ def test_min_wall_is_the_same_cast_in_chunks(monkeypatch):
     whole = mesh_mod.min_wall_mm(sphere)
     monkeypatch.setattr(mesh_mod, "THICKNESS_CHUNK", 7)  # uneven split
     assert mesh_mod.min_wall_mm(sphere) == whole
+
+
+@pytest.mark.parametrize("window_mm, growth", [(2.0, 0.5), (0.3, 0.0), (0.7, 2.0), (1000.0, 0.5)])
+def test_first_hit_distances_match_trimesh_longest_ray(monkeypatch, window_mm, growth):
+    # Windowed casting must find the same nearest hit as trimesh's full-ray
+    # cast, whatever the window sizes (including one window for everything).
+    from scripts import mesh as mesh_mod
+
+    monkeypatch.setattr(mesh_mod, "THICKNESS_WINDOW_MM", window_mm)
+    monkeypatch.setattr(mesh_mod, "THICKNESS_WINDOW_GROWTH", growth)
+    # Concave, with walls of several thicknesses and oblique faces
+    shape = trimesh.boolean.difference(
+        [box(30, 20, 12), trimesh.creation.icosphere(subdivisions=2, radius=9).apply_translation((15, 10, 12))],
+        engine="manifold",
+    )
+    shape = trimesh.boolean.union([shape, box(2, 20, 25, at=(-2, 0, 0))], engine="manifold")
+    rng = np.random.default_rng(1)
+    idx = rng.choice(len(shape.faces), min(300, len(shape.faces)), replace=False)
+    origins, dirs = shape.triangles_center[idx], -shape.face_normals[idx]
+
+    ours = mesh_mod.first_hit_distances(shape, origins, dirs)
+    ref = longest_ray(shape, origins, dirs)
+    assert np.isfinite(ours).all()
+    np.testing.assert_allclose(ours, ref, rtol=0, atol=1e-9)

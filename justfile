@@ -21,6 +21,12 @@ setup: _ensure-uv
 toolchain: _ensure-uv
     uv run scad-tools toolchain install
 
+# ===== INNER LOOP =====
+
+# Live viewer at http://localhost:8000: re-renders only what each save affects
+dev *args: _ensure-uv
+    uv run scad-tools dev {{args}}
+
 # ===== CORE COMMANDS =====
 
 # Lint all OpenSCAD files
@@ -87,6 +93,10 @@ pre-commit: _ensure-uv
 clean:
     rm -rf artifacts/
 
+# Show the local render/mesh/slice cache (pass --clear to empty it)
+cache *args: _ensure-uv
+    uv run scad-tools cache local {{args}}
+
 # ===== SINGLE-FILE COMMANDS =====
 
 # Render a specific file
@@ -97,10 +107,10 @@ render file: _ensure-uv
 gui file: _ensure-uv
     uv run scad-tools gui "{{file}}"
 
-# Watch and rebuild on changes
+# Watch and re-render on changes (the dev server, without opening anything)
 watch: _ensure-uv
-    watchexec -e scad -- just build
+    uv run scad-tools dev
 
-# Watch a specific file
+# Watch a specific file and the tests that share its includes
 watch-file file: _ensure-uv
-    watchexec -w "{{file}}" -- just render "{{file}}"
+    uv run scad-tools dev "{{file}}"

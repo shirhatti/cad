@@ -27,7 +27,6 @@
 
             # Build tools
             just                 # Task runner (like make, but simpler)
-            watchexec            # File watcher for auto-rebuild
 
             # Image tools (for preview generation)
             imagemagick          # Convert PNG renders to thumbnails
@@ -79,9 +78,9 @@
             echo "   just pre-commit      - run all pre-commit hooks"
             echo ""
             echo "OpenSCAD:"
+            echo "   just dev             - live viewer, re-renders on save"
             echo "   just build           - render all to STL"
             echo "   just gui FILE        - open in OpenSCAD GUI"
-            echo "   just watch           - auto-rebuild on changes"
             echo ""
             echo "Print workflow:"
             echo "   just render FILE     - render a single file"

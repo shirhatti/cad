@@ -22,6 +22,14 @@ def _no_outer_git_repo(monkeypatch):
         monkeypatch.delenv(var)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_cache(tmp_path_factory, monkeypatch):
+    """Each test gets its own empty local cache (scripts/local_cache.py), so
+    results never leak between tests or in from the developer's real cache."""
+    monkeypatch.setenv("SCAD_TOOLS_CACHE", str(tmp_path_factory.mktemp("scad-tools-cache")))
+    monkeypatch.delenv("SKIP_CACHE", raising=False)
+
+
 @pytest.fixture
 def runner() -> CliRunner:
     return CliRunner()

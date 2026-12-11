@@ -36,6 +36,7 @@
       <button id="btn-reset" title="Reset camera (R)">Reset view</button>
       <button id="btn-wireframe" title="Toggle wireframe (W)">Wireframe</button>
       <button id="btn-spin" title="Toggle auto-rotate (Space)">Auto-rotate</button>
+      <span class="hint" title="Previous / next model">↑ ↓</span>
       <a id="btn-download" title="Download STL" download>Download STL</a>
     </div>
 
@@ -49,7 +50,23 @@
 
     <div id="gizmo" aria-label="View navigation"></div>
 
-    <div id="loading" hidden><div class="spinner"></div><span>Loading model…</span></div>
+    <div id="loading" hidden>
+      <div class="spinner"></div>
+      <span id="loading-text">Loading model…</span>
+      <div class="progress"><div id="loading-progress"></div></div>
+    </div>
+
+    <!-- scad-tools dev only: live status, test results, render errors -->
+    <div id="dev-errors" hidden></div>
+    <div id="dev-panel" hidden>
+      <div class="dev-row">
+        <span id="dev-conn">● connecting…</span>
+        <label title="Show whichever model you just saved"><input id="dev-follow" type="checkbox" /> Follow edits</label>
+      </div>
+      <button id="dev-tests-summary" type="button">Tests…</button>
+      <ul id="dev-tests-list"></ul>
+    </div>
+    <div id="toast" class="toast" hidden></div>
     <div id="empty-state" hidden>No models available yet. Run the render step in CI.</div>
   </main>
 

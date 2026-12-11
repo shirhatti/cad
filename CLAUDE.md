@@ -15,6 +15,7 @@ which is the single source of truth for file discovery, linting, rendering,
 and slicing. The `justfile` and CI are thin wrappers around it.
 
 ```bash
+just dev          # live viewer (localhost:8000): re-renders/tests only what a save affects
 just setup        # uv sync + install pre-commit hooks
 just lint         # MakerBot Customizer linting (tree-sitter based, no OpenSCAD needed)
 just lint-strict  # warnings become errors
@@ -28,7 +29,24 @@ just slice        # slice rendered STL to 3MF; verify settings + expectations
 just snapshot     # build + mesh + slice, then update print-metrics.json
 just render <file>  # render a single file by path
 just toolchain    # install pinned OpenSCAD + OrcaSlicer (Linux; toolchain.toml)
+just cache        # local cache size (--clear to empty it)
 ```
+
+`just dev` (`scripts/dev.py`) is the inner loop. It polls `projects/`, maps a
+changed file to the models and tests that include it (or read it via
+`surface()`/`import()`), re-renders those to binary STL under `artifacts/dev/`
+(killing a stale in-flight render), runs their tests and lint, and pushes the
+result to the viewer over SSE. PNG previews wait for a quiet moment.
+`scad-tools dev --once` brings everything up to date and exits.
+
+Every expensive step goes through a local content-addressed cache
+(`scripts/local_cache.py`, `~/.cache/scad-tools`). Render, mesh metrics, slice,
+G-code metrics and gallery meshes are each keyed by a hash of exactly their
+inputs, so `just snapshot` after a one-model edit redoes only that model. A
+new step that depends on something must put it in its key: a tool version,
+profile bytes, or the source of the module computing it (as `mesh_cache_key`
+does with `mesh.py`). Tests get an isolated cache from a `conftest.py`
+fixture. The local cache is off in CI (`CI=true`), where GHCR is the cache.
 
 `render`, `check`, `test`, and `slice` process models in parallel (one per CPU
 by default; pass `-j N` to limit). Everything is headless: no display or Xvfb.
@@ -36,6 +54,12 @@ The pinned OpenSCAD snapshot renders PNG previews offscreen and uses the
 Manifold backend (fast, byte-deterministic STLs); OrcaSlicer's CLI slices
 without a display. A unit test fails on any OpenSCAD `ERROR:` or
 `WARNING:` (e.g. a failed `assert()`), since OpenSCAD itself exits 0 on those.
+
+Build artifacts are ASCII STL on purpose. Binary STL stores float32 vertices,
+and on the rangoli moulds two nearly coincident vertices collapse into one, so
+the mesh checks would report them non-watertight. Only the viewers use binary
+STL (the dev server, gallery downloads). The hosted gallery
+(`scripts/gallery.py`) ships Draco meshes, ~1 MB for a 190 MB relief.
 
 Run `uv run scad-tools --help` to use the CLI directly. The linter is pure
 Python (tree-sitter) and runs without OpenSCAD installed; rendering, checking,

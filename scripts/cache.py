@@ -257,7 +257,35 @@ def split_package_name(name: str, repo: str) -> tuple[str, str] | None:
 
 @click.group()
 def cache() -> None:
-    """Maintain the GHCR render/slice cache."""
+    """Maintain the local and GHCR render/slice caches."""
+
+
+@cache.command(name="local")
+@click.option("--clear", is_flag=True, help="Delete every local cache entry")
+@click.option("--trim", "trim_mb", type=float, default=None, metavar="MB",
+              help="Evict least recently used entries down to MB")
+def local(clear: bool, trim_mb: float | None) -> None:
+    """Show (or clear/trim) the local render/mesh/slice cache.
+
+    Location: $SCAD_TOOLS_CACHE, else $XDG_CACHE_HOME/scad-tools, else
+    ~/.cache/scad-tools. It trims itself to $SCAD_TOOLS_CACHE_MAX_MB
+    (default 4096) as it fills.
+    """
+    from scripts import local_cache
+
+    root = local_cache.cache_root()
+    if root is None:
+        click.echo("Local cache disabled (SKIP_CACHE=1)")
+        return
+    if clear:
+        click.echo(f"Cleared {local_cache.clear() / 1e6:.1f} MB from {root}")
+        return
+    if trim_mb is not None:
+        freed = local_cache.trim(int(trim_mb * 1024 * 1024))
+        click.echo(f"Freed {freed / 1e6:.1f} MB")
+    entries, size = local_cache.usage()
+    click.echo(f"{root}: {entries} entries, {size / 1e6:.1f} MB "
+               f"(limit {local_cache.max_bytes() / 1e6:.0f} MB)")
 
 
 @cache.command()

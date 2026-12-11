@@ -32,6 +32,11 @@ just setup
 just toolchain
 # macOS: brew install --cask openscad@snapshot
 
+# The inner loop: a live viewer at http://localhost:8000. Each save re-renders
+# only the models (and runs only the tests) that the file feeds, and the
+# viewer swaps the mesh in place, keeping your camera, or shows the errors.
+just dev
+
 # Lint, test, and validate all models
 just lint
 just test
@@ -53,6 +58,39 @@ just render projects/rack/apple_tv_retention_bracket.scad
 
 All commands are thin wrappers around the unified `scad-tools` CLI
 (`scripts/scad_tools.py`). Run `uv run scad-tools --help` to see it directly.
+
+## Inner loop: `just dev`
+
+`just dev` (`scad-tools dev`) watches `projects/` and serves the model viewer
+at <http://localhost:8000>. On every save it works out which models and tests
+the file feeds, through `include`/`use` and `surface()`/`import()` data files,
+and redoes only those:
+
+- **Render**: the affected models are re-rendered to binary STL. A render
+  still running for an older save of the same model is killed, so the latest
+  save always wins.
+- **Check**: their unit tests and Customizer lint run alongside. Failures show
+  in the viewer's dev panel and in the terminal.
+- **View**: the viewer swaps the new mesh in place without moving the camera.
+  If the render fails, the OpenSCAD errors appear over the last good mesh.
+  With *Follow edits* on, the viewer jumps to whichever model you saved.
+
+PNG thumbnails render only after a few quiet seconds, so they never slow down
+a mesh. `just dev projects/rack/apple_tv_retention_bracket.scad` watches just
+that model and the tests that share its includes. `scad-tools dev --once`
+brings everything up to date and exits.
+
+### Local cache
+
+Every expensive step (render, mesh checks, slice, gallery mesh encoding) is
+cached under `~/.cache/scad-tools`. The key is a hash of exactly what the step
+depends on: the model and its includes, the STL bytes, the flattened slicer
+profiles, and the tool versions. After editing one model, `just snapshot`
+redoes only that model. Undoing an edit, switching branches, or restarting
+`just dev` gives cache hits. The cache evicts least recently used entries once
+it passes 4 GB (`SCAD_TOOLS_CACHE_MAX_MB`). `just cache` shows its size, and
+`just cache --clear` empties it. `SKIP_CACHE=1` bypasses it, and it's off in
+CI, which uses GHCR instead.
 
 ## Commands
 
@@ -78,8 +116,9 @@ All commands are thin wrappers around the unified `scad-tools` CLI
 - `just profiles-lint` - Lint the slicer profiles and local overrides
 
 ### Watching for changes
-- `just watch` - Auto-rebuild all files on changes
-- `just watch-file <file>` - Auto-rebuild a specific file
+- `just dev` - Live viewer that re-renders only what each save affects (see above)
+- `just watch` / `just watch-file <file>` - The same, for all models or one
+- `just cache` - Local cache size (`--clear` to empty it)
 
 ## Workflow
 
@@ -196,8 +235,17 @@ Build artifacts (STL, PNG, 3MF, logs) are uploaded and available for download fr
 ## Model Gallery (GitHub Pages)
 
 An interactive gallery lets you explore every model in the browser with a
-[three.js](https://threejs.org/) STL viewer — orbit, zoom, wireframe, and
-auto-rotate, with per-model info pulled from each `.scad` header comment.
+[three.js](https://threejs.org/) viewer: orbit, zoom, wireframe, auto-rotate,
+and ↑/↓ to step through models. Each model's info comes from its `.scad`
+header comment, plus its print time, filament, and size from
+`print-metrics.json`.
+
+The viewer downloads a Draco-compressed mesh, quantized to 16 bits (about
+3 µm on a 200 mm part). The 800k-triangle Garuda relief is a 0.9 MB download
+instead of a 194 MB ASCII STL. *Download STL* gives a binary STL, 5x smaller
+than the ASCII build artifact; slicers load meshes in float32 either way. The
+viewer draws frames only while something moves, so an open tab costs nothing
+when idle.
 
 🔗 **<https://shirhatti.github.io/cad/>**
 
@@ -220,7 +268,9 @@ just serve-gallery      # serve _site/ at http://localhost:8000
 
 `just gallery` builds the site from whatever is already in `artifacts/`, while
 `scad-tools gallery` is the underlying command (frontend template lives in
-`site/`, output goes to `_site/`).
+`site/`, output goes to `_site/`). To work on the viewer itself, use `just dev`:
+it serves `site/` directly, so reloading the page picks up changes to
+`app.js` or `style.css`.
 
 ## Adding New Projects
 

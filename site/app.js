@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+
+const THREE_CDN = "https://cdn.jsdelivr.net/npm/three@0.160.0";
 
 // ---------------------------------------------------------------------------
 // Scene setup
@@ -43,15 +46,72 @@ scene.add(rim);
 // Ground grid (sized after each model loads)
 let grid = null;
 
+// Flat shading: CAD parts are faceted on purpose, and it needs no vertex
+// normals, so neither an STL (triangle soup) nor a Draco mesh (indexed, no
+// normals) has to compute them on load.
 const material = new THREE.MeshStandardMaterial({
   color: 0x6aa9ff,
   metalness: 0.05,
   roughness: 0.55,
-  flatShading: false,
+  flatShading: true,
 });
 
 let currentMesh = null;
-const loader = new STLLoader();
+let currentModel = null;
+const stlLoader = new STLLoader(); // ASCII STLs (and anything unusual)
+
+// Binary STL straight into a position buffer. STLLoader also builds a normal
+// per vertex, which flat shading never reads: on an 800k-triangle relief that
+// is 30 MB more to allocate, fill, and upload.
+function parseBinarySTL(buffer) {
+  const view = new DataView(buffer);
+  if (buffer.byteLength < 84) return null;
+  const count = view.getUint32(80, true);
+  if (84 + count * 50 !== buffer.byteLength) return null; // not binary (or ASCII)
+  const pos = new Float32Array(count * 9);
+  for (let i = 0, o = 84 + 12; i < count; i++, o += 50) {
+    for (let j = 0; j < 9; j++) pos[i * 9 + j] = view.getFloat32(o + j * 4, true);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  return geometry;
+}
+
+// Fetch with progress, then parse; falls back to STLLoader for ASCII.
+async function loadSTL(url, onLoad, onProgress, onError) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    const total = Number(res.headers.get("Content-Length")) || 0;
+    const reader = res.body.getReader();
+    const chunks = [];
+    let loaded = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.length;
+      onProgress({ loaded, total, lengthComputable: total > 0 });
+    }
+    const bytes = new Uint8Array(loaded);
+    let at = 0;
+    for (const c of chunks) {
+      bytes.set(c, at);
+      at += c.length;
+    }
+    onLoad(parseBinarySTL(bytes.buffer) || stlLoader.parse(bytes.buffer));
+  } catch (err) {
+    onError(err);
+  }
+}
+let dracoLoader = null; // created on first use: it fetches a wasm decoder
+function getDracoLoader() {
+  if (!dracoLoader) {
+    dracoLoader = new DRACOLoader().setDecoderPath(`${THREE_CDN}/examples/jsm/libs/draco/`);
+    dracoLoader.preload();
+  }
+  return dracoLoader;
+}
 
 // Auto-fit state: keep re-framing the model as the viewport changes (resize,
 // late layout, tab reveal) until the user manually moves the camera. This keeps
@@ -69,6 +129,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  requestRender();
   // Re-fit to the new viewport unless the user has taken control of the camera.
   if (currentMesh && !userAdjusted) frameCamera(currentDir || undefined, false);
 }
@@ -92,6 +153,7 @@ function tweenCamera(toPos, toTarget, animated = true) {
     controls.target.copy(toTarget);
     controls.update();
     camTween = null;
+    requestRender();
     return;
   }
   camTween = {
@@ -102,10 +164,25 @@ function tweenCamera(toPos, toTarget, animated = true) {
     t: 0,
     dur: 0.4,
   };
+  clock.getDelta(); // start the tween's clock now, not at the last frame
+  requestRender();
 }
 
-function animate() {
-  requestAnimationFrame(animate);
+// Render on demand rather than every frame: a still scene costs nothing,
+// which matters for an 800k-triangle relief on a laptop GPU (or a software
+// renderer), and leaves the CPU to `scad-tools dev`'s renders. Frames keep
+// coming only while something moves: a camera tween, OrbitControls damping
+// after a drag, or auto-rotate.
+let frameRequested = false;
+let pendingLoaded = null;
+function requestRender() {
+  if (frameRequested) return;
+  frameRequested = true;
+  requestAnimationFrame(frame);
+}
+
+function frame() {
+  frameRequested = false;
   const dt = clock.getDelta();
   if (camTween) {
     camTween.t = Math.min(1, camTween.t + dt / camTween.dur);
@@ -114,11 +191,18 @@ function animate() {
     controls.target.lerpVectors(camTween.fromTgt, camTween.toTgt, k);
     if (camTween.t >= 1) camTween = null;
   }
-  controls.update();
+  const moved = controls.update(); // true while damping is still settling
   renderer.render(scene, camera);
+  if (pendingLoaded) {
+    window.__viewer = { ...pendingLoaded, loadedAt: performance.now() };
+    pendingLoaded = null;
+    window.dispatchEvent(new CustomEvent("model-loaded", { detail: window.__viewer }));
+  }
+  if (camTween || moved || controls.autoRotate) requestRender();
 }
+controls.addEventListener("change", requestRender);
 resize();
-animate();
+requestRender();
 
 // ---------------------------------------------------------------------------
 // Model loading
@@ -154,7 +238,8 @@ function placeModel(mesh) {
   grid = new THREE.GridHelper(gridSize, gridSize / 10, 0x3a4456, 0x222a36);
   scene.add(grid);
 
-  return { size, triangles: mesh.geometry.attributes.position.count / 3 };
+  const g = mesh.geometry;
+  return { size, triangles: (g.index ? g.index.count : g.attributes.position.count) / 3 };
 }
 
 // Frame the current model so it's centered and fully visible for the *current*
@@ -214,42 +299,91 @@ function resetView() {
   frameCamera(VIEW_DIRS[0], true);
 }
 
+
 function clearMesh() {
   if (currentMesh) {
     scene.remove(currentMesh);
     currentMesh.geometry.dispose();
     currentMesh = null;
+    requestRender();
   }
 }
 
-function loadModel(model) {
-  loadingEl.hidden = false;
-  clearMesh();
+// ---------------------------------------------------------------------------
+// Model loading
+// ---------------------------------------------------------------------------
+const progressEl = document.getElementById("loading-progress");
+const loadingTextEl = document.getElementById("loading-text");
+let loadToken = 0; // only the newest request may touch the scene
 
-  loader.load(
-    model.stl,
-    (geometry) => {
-      geometry.computeVertexNormals();
-      const mesh = new THREE.Mesh(geometry, material);
-      // STL is Z-up (OpenSCAD); rotate to three.js Y-up
-      mesh.rotation.x = -Math.PI / 2;
-      scene.add(mesh);
-      currentMesh = mesh;
-      const stats = placeModel(mesh);
-      userAdjusted = false; // new model → resume auto-fit
-      frameCamera(VIEW_DIRS[0], false);
-      viewIndex = 0;
-      updateInfo(model, stats);
-      loadingEl.hidden = true;
-    },
-    undefined,
-    (err) => {
-      console.error("Failed to load STL", model.stl, err);
-      loadingEl.hidden = true;
-      document.getElementById("info-title").textContent = "Failed to load model";
-      document.getElementById("info-desc").textContent = model.stl;
+function fmtBytes(n) {
+  if (!n) return "";
+  return n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`;
+}
+
+function setProgress(loaded, total) {
+  const pct = total ? Math.min(100, (100 * loaded) / total) : null;
+  progressEl.style.width = pct === null ? "100%" : `${pct}%`;
+  progressEl.classList.toggle("indeterminate", pct === null);
+  loadingTextEl.textContent = total
+    ? `Loading model… ${fmtBytes(loaded)} / ${fmtBytes(total)}`
+    : `Loading model… ${fmtBytes(loaded)}`;
+}
+
+// Load `model` into the scene. With keepCamera (a live reload of the model
+// already on screen) the old mesh stays up until the new one is ready and the
+// camera doesn't move, so you can watch an edit land from the same viewpoint.
+function loadModel(model, { keepCamera = false } = {}) {
+  const token = ++loadToken;
+  const url = model.mesh || model.stl;
+  if (!url) return;
+  const draco = url.split("?")[0].endsWith(".drc");
+  const sameModel = currentModel && currentModel.name === model.name;
+  currentModel = model;
+  if (!keepCamera) {
+    clearMesh();
+    loadingEl.hidden = false;
+    setProgress(0, draco ? model.mesh_bytes : model.stl_bytes);
+  }
+  updateInfo(model, null);
+
+  const onLoad = (geometry) => {
+    if (token !== loadToken) {
+      geometry.dispose(); // a newer request superseded this one
+      return;
     }
-  );
+    const mesh = new THREE.Mesh(geometry, material);
+    // STL is Z-up (OpenSCAD); rotate to three.js Y-up
+    mesh.rotation.x = -Math.PI / 2;
+    clearMesh();
+    scene.add(mesh);
+    currentMesh = mesh;
+    const stats = placeModel(mesh);
+    if (!(keepCamera && sameModel)) {
+      userAdjusted = false; // new model → resume auto-fit
+      viewIndex = 0;
+      frameCamera(VIEW_DIRS[0], false);
+    } else if (!userAdjusted) {
+      frameCamera(currentDir || VIEW_DIRS[0], false); // still auto-fitting
+    }
+    updateInfo(model, stats);
+    loadingEl.hidden = true;
+    // Announced once the first frame with it is drawn (tests, benchmarks)
+    pendingLoaded = { model: model.name, url, triangles: stats.triangles };
+    requestRender();
+  };
+  const onProgress = (e) => {
+    if (token === loadToken && !keepCamera) setProgress(e.loaded, e.lengthComputable ? e.total : 0);
+  };
+  const onError = (err) => {
+    if (token !== loadToken) return;
+    console.error("Failed to load model", url, err);
+    loadingEl.hidden = true;
+    document.getElementById("info-title").textContent = "Failed to load model";
+    document.getElementById("info-desc").textContent = url;
+  };
+  if (draco) getDracoLoader().load(url, onLoad, onProgress, onError);
+  else loadSTL(url, onLoad, onProgress, onError);
 }
 
 // ---------------------------------------------------------------------------
@@ -261,6 +395,12 @@ function fmt(n) {
   return n.toLocaleString(undefined, { maximumFractionDigits: 1 });
 }
 
+function fmtDuration(s) {
+  const h = Math.floor(s / 3600);
+  const m = Math.round((s % 3600) / 60);
+  return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+}
+
 function updateInfo(model, stats) {
   document.getElementById("info-title").textContent = model.title;
   document.getElementById("info-project").textContent = model.project;
@@ -268,11 +408,18 @@ function updateInfo(model, stats) {
 
   const dl = document.getElementById("info-stats");
   dl.innerHTML = "";
-  if (stats) {
-    const dims = `${fmt(stats.size.x)} × ${fmt(stats.size.z)} × ${fmt(stats.size.y)} mm`;
-    addStat(dl, "Bounding box", dims);
-    addStat(dl, "Triangles", fmt(stats.triangles));
-  }
+  const p = model.print || {};
+  const size = stats ? [stats.size.x, stats.size.z, stats.size.y] : p.size_mm || model.size_mm;
+  if (size) addStat(dl, "Size", `${size.map(fmt).join(" × ")} mm`);
+  const tris = stats ? stats.triangles : model.triangles;
+  if (tris) addStat(dl, "Triangles", fmt(tris));
+  if (p.time_s != null) addStat(dl, "Print time", fmtDuration(p.time_s));
+  if (p.filament_g != null) addStat(dl, "Filament", `${fmt(p.filament_g)} g`);
+  if (p.layers != null) addStat(dl, "Layers", fmt(p.layers));
+  if (p.supports != null) addStat(dl, "Supports", p.supports ? "yes" : "no");
+  if (p.volume_cm3 != null) addStat(dl, "Volume", `${fmt(p.volume_cm3)} cm³`);
+  if (p.min_wall_mm != null) addStat(dl, "Thinnest wall", `${fmt(p.min_wall_mm)} mm`);
+  if (p.bodies > 1) addStat(dl, "Parts", fmt(p.bodies));
 
   const src = document.getElementById("info-source");
   if (model.source) {
@@ -283,6 +430,8 @@ function updateInfo(model, stats) {
   }
 
   btnDownload.href = model.stl;
+  btnDownload.setAttribute("download", `${model.name}.stl`);
+  btnDownload.textContent = model.stl_bytes ? `Download STL (${fmtBytes(model.stl_bytes)})` : "Download STL";
   btnDownload.style.display = "inline-block";
 }
 
@@ -294,13 +443,57 @@ function addStat(dl, label, value) {
   dl.append(dt, dd);
 }
 
+let models = [];
+const byName = new Map();
 let activeEl = null;
-function buildList(models) {
+
+function selectModel(m, opts = {}) {
+  if (activeEl) activeEl.classList.remove("active");
+  m._el.classList.add("active");
+  activeEl = m._el;
+  if (!opts.noScroll) m._el.scrollIntoView({ block: "nearest" });
+  loadModel(m, opts);
+  history.replaceState(null, "", `#${encodeURIComponent(m.name)}`);
+  if (devMode) renderDevErrors();
+}
+
+function setThumb(item, m) {
+  let thumb = item.querySelector(".model-thumb");
+  if (m.preview) {
+    if (!(thumb instanceof HTMLImageElement)) {
+      const img = document.createElement("img");
+      img.className = "model-thumb";
+      img.alt = "";
+      img.loading = "lazy";
+      thumb ? thumb.replaceWith(img) : item.prepend(img);
+      thumb = img;
+    }
+    if (thumb.getAttribute("src") !== m.preview) thumb.src = m.preview;
+  } else if (!thumb) {
+    const ph = document.createElement("div");
+    ph.className = "model-thumb placeholder";
+    ph.textContent = "🧊";
+    item.prepend(ph);
+  }
+}
+
+function setStatus(m) {
+  if (!m._el) return;
+  m._el.dataset.status = m.status || "";
+  const badge = m._el.querySelector(".model-status");
+  if (badge) {
+    badge.title = { rendering: "Rendering…", error: "Render failed", ok: m.seconds != null ? `Rendered in ${m.seconds}s` : "" }[m.status] || "";
+  }
+}
+
+function buildList(list) {
   const listEl = document.getElementById("model-list");
   listEl.innerHTML = "";
+  byName.clear();
 
   const byProject = new Map();
-  for (const m of models) {
+  for (const m of list) {
+    byName.set(m.name, m);
     if (!byProject.has(m.project)) byProject.set(m.project, []);
     byProject.get(m.project).push(m);
   }
@@ -317,20 +510,7 @@ function buildList(models) {
       const item = document.createElement("div");
       item.className = "model-item";
       item.dataset.search = `${m.title} ${m.project} ${m.name}`.toLowerCase();
-
-      if (m.preview) {
-        const img = document.createElement("img");
-        img.className = "model-thumb";
-        img.src = m.preview;
-        img.alt = "";
-        img.loading = "lazy";
-        item.appendChild(img);
-      } else {
-        const ph = document.createElement("div");
-        ph.className = "model-thumb placeholder";
-        ph.textContent = "🧊";
-        item.appendChild(ph);
-      }
+      setThumb(item, m);
 
       const meta = document.createElement("div");
       meta.className = "model-meta";
@@ -342,17 +522,14 @@ function buildList(models) {
       sub.textContent = m.model;
       meta.append(name, sub);
       item.appendChild(meta);
+      const badge = document.createElement("span");
+      badge.className = "model-status";
+      item.appendChild(badge);
 
-      item.addEventListener("click", () => {
-        if (activeEl) activeEl.classList.remove("active");
-        item.classList.add("active");
-        activeEl = item;
-        loadModel(m);
-        location.hash = encodeURIComponent(m.name);
-      });
-
+      item.addEventListener("click", () => selectModel(m, { noScroll: true }));
       group.appendChild(item);
       m._el = item;
+      setStatus(m);
     }
     listEl.appendChild(group);
   }
@@ -372,7 +549,15 @@ document.getElementById("search").addEventListener("input", (e) => {
   }
 });
 
-// Toolbar
+// Step through the (visible) list with the arrow keys
+function stepModel(delta) {
+  const visible = models.filter((m) => m._el && m._el.style.display !== "none" && m._el.closest(".project-group").style.display !== "none");
+  if (!visible.length) return;
+  const i = visible.findIndex((m) => currentModel && m.name === currentModel.name);
+  const next = visible[(i + delta + visible.length) % visible.length];
+  selectModel(next);
+}
+
 const btnReset = document.getElementById("btn-reset");
 const btnWire = document.getElementById("btn-wireframe");
 const btnSpin = document.getElementById("btn-spin");
@@ -381,10 +566,12 @@ btnReset.addEventListener("click", resetView);
 btnWire.addEventListener("click", () => {
   material.wireframe = !material.wireframe;
   btnWire.classList.toggle("on", material.wireframe);
+  requestRender();
 });
 btnSpin.addEventListener("click", () => {
   controls.autoRotate = !controls.autoRotate;
   btnSpin.classList.toggle("on", controls.autoRotate);
+  requestRender();
 });
 
 window.addEventListener("keydown", (e) => {
@@ -394,6 +581,14 @@ window.addEventListener("keydown", (e) => {
   if (e.key === " ") {
     e.preventDefault();
     btnSpin.click();
+  }
+  if (e.key === "ArrowDown" || e.key === "j") {
+    e.preventDefault();
+    stepModel(1);
+  }
+  if (e.key === "ArrowUp" || e.key === "k") {
+    e.preventDefault();
+    stepModel(-1);
   }
 });
 
@@ -515,16 +710,172 @@ function buildGizmo() {
   mount.appendChild(svg);
 }
 
+
+// ---------------------------------------------------------------------------
+// Dev mode (`scad-tools dev`): live updates over Server-Sent Events
+// ---------------------------------------------------------------------------
+let devMode = false;
+let follow = true; // jump to whichever model you just edited
+const devPanel = document.getElementById("dev-panel");
+const devErrors = document.getElementById("dev-errors");
+const toastEl = document.getElementById("toast");
+let tests = new Map();
+let toastTimer = null;
+
+function toast(text, kind = "ok") {
+  toastEl.textContent = text;
+  toastEl.className = `toast ${kind}`;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastEl.hidden = true), 2500);
+}
+
+function renderDevErrors() {
+  const m = currentModel && byName.get(currentModel.name);
+  const lines = m ? [...(m.status === "error" ? m.diagnostics || [] : (m.diagnostics || []).filter((l) => !l.startsWith("ECHO:"))), ...(m.lint || [])] : [];
+  devErrors.hidden = !lines.length;
+  if (!lines.length) return;
+  devErrors.innerHTML = "";
+  const h = document.createElement("div");
+  h.className = "dev-errors-title";
+  h.textContent = m.status === "error"
+    ? (currentMesh ? "Render failed: showing the last good mesh" : "Render failed")
+    : "Warnings";
+  devErrors.appendChild(h);
+  const pre = document.createElement("pre");
+  pre.textContent = lines.join("\n");
+  devErrors.appendChild(pre);
+}
+
+function renderTests() {
+  const all = [...tests.values()];
+  const failing = all.filter((t) => t.status === "fail");
+  const running = all.some((t) => t.status === "running" || t.status === "pending");
+  const summary = document.getElementById("dev-tests-summary");
+  summary.className = failing.length ? "fail" : "pass";
+  summary.textContent = !all.length
+    ? "No tests"
+    : failing.length
+      ? `✗ ${failing.length}/${all.length} tests failing`
+      : `✓ ${all.length} tests passing${running ? "…" : ""}`;
+  const list = document.getElementById("dev-tests-list");
+  list.innerHTML = "";
+  for (const t of failing) {
+    const li = document.createElement("li");
+    li.textContent = `${t.name}\n${t.problems.join("\n")}`;
+    list.appendChild(li);
+  }
+}
+
+function onModelEvent(ev) {
+  const m = byName.get(ev.name);
+  if (!m) return;
+  const prevStl = m.stl;
+  Object.assign(m, ev);
+  setStatus(m);
+  if (m._el) setThumb(m._el, m);
+  const isCurrent = currentModel && currentModel.name === m.name;
+  if (ev.status === "ok" && ev.stl && ev.stl !== prevStl) {
+    if (isCurrent) {
+      loadModel(m, { keepCamera: true });
+    } else if (follow && m._everLoaded) {
+      selectModel(m);
+    }
+    m._everLoaded = true;
+    if (!ev.cached && (isCurrent || follow)) toast(`✓ ${m.title} rendered in ${ev.seconds}s`);
+  } else if (ev.status === "ok") {
+    m._everLoaded = true;
+  } else if (ev.status === "error" && follow && !isCurrent && m._everLoaded) {
+    selectModel(m);
+  }
+  if (ev.status === "error") toast(`✗ ${m.title}: render failed`, "error");
+  if (currentModel && currentModel.name === m.name) renderDevErrors();
+}
+
+function connectEvents() {
+  const source = new EventSource("events");
+  let wasDown = false;
+  source.onopen = () => {
+    document.getElementById("dev-conn").className = "live";
+    document.getElementById("dev-conn").textContent = "● live";
+    if (wasDown) refreshManifest(); // resync whatever happened while away
+  };
+  source.onerror = () => {
+    wasDown = true;
+    document.getElementById("dev-conn").className = "down";
+    document.getElementById("dev-conn").textContent = "● reconnecting…";
+  };
+  source.onmessage = (msg) => {
+    const ev = JSON.parse(msg.data);
+    if (ev.type === "model") onModelEvent(ev);
+    else if (ev.type === "test") {
+      tests.set(ev.name, ev);
+      renderTests();
+    } else if (ev.type === "manifest") refreshManifest();
+  };
+}
+
+async function refreshManifest() {
+  const manifest = await fetchManifest();
+  if (!manifest) return;
+  applyManifest(manifest, { keepSelection: true });
+}
+
+function initDev(manifest) {
+  devMode = true;
+  devPanel.hidden = false;
+  document.body.classList.add("dev");
+  document.getElementById("generated").textContent = "scad-tools dev";
+  const followBox = document.getElementById("dev-follow");
+  followBox.checked = follow;
+  followBox.addEventListener("change", () => (follow = followBox.checked));
+  document.getElementById("dev-tests-summary").addEventListener("click", () =>
+    document.getElementById("dev-tests-list").classList.toggle("open")
+  );
+  for (const m of manifest.models) if (m.status === "ok") m._everLoaded = true;
+  connectEvents();
+}
+
 // ---------------------------------------------------------------------------
 // Bootstrap
 // ---------------------------------------------------------------------------
-async function init() {
-  let manifest;
+async function fetchManifest() {
   try {
     const res = await fetch("manifest.json", { cache: "no-cache" });
-    manifest = await res.json();
+    return await res.json();
   } catch (err) {
     console.error("Failed to load manifest", err);
+    return null;
+  }
+}
+
+function applyManifest(manifest, { keepSelection = false } = {}) {
+  models = manifest.models || [];
+  if (manifest.tests) {
+    tests = new Map(manifest.tests.map((t) => [t.name, t]));
+    renderTests();
+  }
+  emptyEl.hidden = models.length > 0;
+  buildList(models);
+  if (!models.length) return;
+
+  const keep = keepSelection && currentModel && byName.get(currentModel.name);
+  if (keep) {
+    keep._el.classList.add("active");
+    activeEl = keep._el;
+    currentModel = keep;
+    if (devMode) renderDevErrors();
+    return;
+  }
+  // Open model from hash, else the first one that has a mesh
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  const target = byName.get(wanted) || models.find((m) => m.mesh || m.stl) || models[0];
+  selectModel(target);
+}
+
+async function init() {
+  const manifest = await fetchManifest();
+  if (!manifest) {
     emptyEl.hidden = false;
     return;
   }
@@ -537,20 +888,16 @@ async function init() {
     document.getElementById("generated").textContent =
       "Built " + new Date(manifest.generated).toLocaleString();
   }
-
-  const models = manifest.models || [];
-  if (models.length === 0) {
-    emptyEl.hidden = false;
-    return;
-  }
-
-  buildList(models);
-
-  // Open model from hash, else first model
-  const wanted = decodeURIComponent(location.hash.slice(1));
-  const target = models.find((m) => m.name === wanted) || models[0];
-  target._el.click();
+  // Start fetching the Draco decoder while the manifest is applied
+  if ((manifest.models || []).some((m) => m.mesh)) getDracoLoader();
+  if (manifest.dev) initDev(manifest);
+  applyManifest(manifest);
 }
+
+window.addEventListener("hashchange", () => {
+  const m = byName.get(decodeURIComponent(location.hash.slice(1)));
+  if (m && (!currentModel || m.name !== currentModel.name)) selectModel(m);
+});
 
 buildGizmo();
 init();
