@@ -12,6 +12,7 @@ For the hosted gallery each model ships as:
 """
 
 import datetime
+import hashlib
 import json
 import multiprocessing
 import os
@@ -127,8 +128,9 @@ def encode_viewer_mesh(stl: Path, drc_out: Path, stl_out: Path) -> dict:
     """
     from scripts.scad_tools import compute_file_hash
 
-    key = f"{VIEWER_MESH_VERSION}-{DRACO_QUANTIZATION_BITS}-{compute_file_hash(stl)[:24]}"
-    if local_cache.restore("viewer", key, {"mesh.drc": drc_out, "mesh.stl": stl_out, "info.json": drc_out.with_suffix(".json")}):
+    reader = hashlib.sha256((Path(__file__).parent / "stl.py").read_bytes()).hexdigest()[:8]
+    key = f"{VIEWER_MESH_VERSION}-{DRACO_QUANTIZATION_BITS}-{reader}-{compute_file_hash(stl)[:24]}"
+    if local_cache.restore("viewer", key, {"mesh.drc": drc_out, "mesh.stl": stl_out, "info.json": drc_out.with_suffix(".json")}, stamp_outputs=False):
         info_path = drc_out.with_suffix(".json")
         info = json.loads(info_path.read_text())
         info_path.unlink()
@@ -138,8 +140,10 @@ def encode_viewer_mesh(stl: Path, drc_out: Path, stl_out: Path) -> dict:
     import numpy as np
     import trimesh
 
+    from scripts.stl import load_mesh
+
     # Exactly the triangles OpenSCAD wrote, for the download...
-    soup = trimesh.load_mesh(stl, process=False)
+    soup = load_mesh(stl, process=False)
     soup.export(stl_out, file_type="stl")  # binary
     # ...and merged into an indexed mesh, which Draco needs for connectivity
     mesh = trimesh.Trimesh(soup.vertices, soup.faces, process=True)
@@ -158,7 +162,7 @@ def encode_viewer_mesh(stl: Path, drc_out: Path, stl_out: Path) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         info_path = Path(tmp) / "info.json"
         info_path.write_text(json.dumps(info))
-        local_cache.put("viewer", key, {"mesh.drc": drc_out, "mesh.stl": stl_out, "info.json": info_path})
+        local_cache.put("viewer", key, {"mesh.drc": drc_out, "mesh.stl": stl_out, "info.json": info_path}, stamp_outputs=False)
     return info
 
 

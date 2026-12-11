@@ -96,14 +96,18 @@ def _up_to_date(kind: str, key: str, dest: Path) -> bool:
         return False
 
 
-def restore(kind: str, key: str, outputs: dict[str, Path]) -> bool:
-    """Copy cached files {name: destination} out of an entry; False on a miss."""
+def restore(kind: str, key: str, outputs: dict[str, Path], stamp_outputs: bool = True) -> bool:
+    """
+    Copy cached files {name: destination} out of an entry; False on a miss.
+    stamp_outputs=False leaves no stamp files beside the outputs, for a
+    directory that is published as-is (the gallery site).
+    """
     entry = get(kind, key, list(outputs))
     if entry is None:
         return False
     try:
         for name, dest in outputs.items():
-            if _up_to_date(kind, key, dest):
+            if stamp_outputs and _up_to_date(kind, key, dest):
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
             tmp = dest.with_name(f".{dest.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -111,11 +115,12 @@ def restore(kind: str, key: str, outputs: dict[str, Path]) -> bool:
             os.replace(tmp, dest)  # never expose a half-copied output
     except OSError:
         return False
-    stamp(kind, key, outputs)
+    if stamp_outputs:
+        stamp(kind, key, outputs)
     return True
 
 
-def put(kind: str, key: str, files: dict[str, Path]) -> bool:
+def put(kind: str, key: str, files: dict[str, Path], stamp_outputs: bool = True) -> bool:
     """
     Store {name: source path} under kind/key, merging with any files the entry
     already holds (e.g. a preview added after its STL). Best effort: a failure
@@ -143,7 +148,8 @@ def put(kind: str, key: str, files: dict[str, Path]) -> bool:
                 os.replace(staged, entry)
     except OSError:
         return False
-    stamp(kind, key, files)  # the sources are usually the outputs just produced
+    if stamp_outputs:
+        stamp(kind, key, files)  # the sources are usually the outputs just produced
     trim()
     return True
 

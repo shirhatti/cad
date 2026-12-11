@@ -80,6 +80,8 @@ def test_rebuild_reuses_cached_meshes(built, tmp_path, monkeypatch):
     monkeypatch.setattr(draco_mod, "encode", lambda *a, **k: pytest.fail("re-encoded a cached mesh"))
     second = run()
     assert second["models"][0]["mesh_bytes"] == first["models"][0]["mesh_bytes"]
+    # The site is published as-is: no cache stamps or temp files in it
+    assert [p.name for p in (tmp_path / "_site").rglob(".*")] == [".nojekyll"]
 
 
 def test_print_stats_picks_viewer_fields():

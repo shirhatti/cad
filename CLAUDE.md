@@ -45,7 +45,7 @@ G-code metrics and gallery meshes are each keyed by a hash of exactly their
 inputs, so `just snapshot` after a one-model edit redoes only that model. A
 new step that depends on something must put it in its key: a tool version,
 profile bytes, or the source of the module computing it (as `mesh_cache_key`
-does with `mesh.py`). Tests get an isolated cache from a `conftest.py`
+does with `mesh.py` and `stl.py`). Tests get an isolated cache from a `conftest.py`
 fixture. The local cache is off in CI (`CI=true`), where GHCR is the cache.
 
 `render`, `check`, `test`, and `slice` process models in parallel (one per CPU
@@ -58,7 +58,10 @@ without a display. A unit test fails on any OpenSCAD `ERROR:` or
 Build artifacts are ASCII STL on purpose. Binary STL stores float32 vertices,
 and on the rangoli moulds two nearly coincident vertices collapse into one, so
 the mesh checks would report them non-watertight. Only the viewers use binary
-STL (the dev server, gallery downloads). The hosted gallery
+STL (the dev server, gallery downloads). Python code reads STLs with
+`scripts/stl.py` (`read_triangles`, `load_mesh`), not `trimesh.load_mesh`:
+it memory-maps the file and parses ASCII about twice as fast, with
+identical results. The hosted gallery
 (`scripts/gallery.py`) ships Draco meshes, ~1 MB for a 190 MB relief.
 
 Run `uv run scad-tools --help` to use the CLI directly. The linter is pure

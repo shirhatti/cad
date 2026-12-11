@@ -152,9 +152,9 @@ def mesh_metrics(stl: Path, bed: tuple[float, float, float] | None = None) -> di
     Printability metrics for one STL. Lengths in mm, areas in mm^2, rounded so
     the snapshot only changes when the geometry does.
     """
-    import trimesh
+    from scripts.stl import load_mesh
 
-    mesh = trimesh.load_mesh(stl)
+    mesh = load_mesh(stl)
     extents = [round(float(v), 2) for v in mesh.extents]
     normals_z = mesh.face_normals[:, 2]
     face_min_z = mesh.vertices[mesh.faces][:, :, 2].min(axis=1)

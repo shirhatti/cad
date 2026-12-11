@@ -1334,7 +1334,8 @@ def mesh_cache_key(stl: Path, bed: tuple[float, float, float] | None) -> str:
     h = hashlib.sha256()
     h.update(compute_file_hash(stl).encode())
     h.update(f"{bed}:{version('trimesh')}:".encode())
-    h.update((Path(__file__).parent / "mesh.py").read_bytes())
+    for module in ("mesh.py", "stl.py"):
+        h.update((Path(__file__).parent / module).read_bytes())
     return h.hexdigest()[:24]
 
 
