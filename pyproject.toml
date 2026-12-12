@@ -118,6 +118,12 @@ max_time = "1h11m"
 max_filament_g = 27
 supports = false       # designed support-free (prints ties-down)
 
+[tool.scad-tools.expect.models."jellyfish/jellyfish_sting_tower.scad"]
+bodies = 2             # tower + stinging gate on one plate
+max_time = "10h50m"
+max_filament_g = 303
+supports = false       # designed support-free (45-degree gable roof and bell skirt)
+
 [tool.scad-tools.expect.models."torana/hanuman_relief.scad"]
 max_time = "2h55m"
 max_filament_g = 45

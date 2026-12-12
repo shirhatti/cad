@@ -90,6 +90,50 @@
       "time_s": 3051
     }
   },
+  "jellyfish/jellyfish_sting_tower.scad": {
+    "mesh": {
+      "bed_contact_mm2": 15493.5,
+      "bodies": 2,
+      "fits_plate": true,
+      "min_wall_mm": 1.38,
+      "overhang_mm2": 2640.5,
+      "size_mm": [
+        181.1,
+        141.1,
+        155.99
+      ],
+      "triangles": 51042,
+      "volume_cm3": 886.38,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Bridge",
+        "Brim",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Overhang wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 263.8,
+      "filament_m": 88.43,
+      "fits_plate": true,
+      "height_mm": 156.0,
+      "layers": 780,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 33933
+    }
+  },
   "rack/apple_tv_retention_bracket.scad": {
     "mesh": {
       "bed_contact_mm2": 4468.3,
