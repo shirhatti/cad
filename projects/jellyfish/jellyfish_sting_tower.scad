@@ -4,7 +4,8 @@
 // forms a tunnel the car drives through, and a curtain of stinging
 // tentacles hangs on an axle across the tunnel mouth: the car shoves the
 // tentacles aside as it enters and they swing back and slap it on the way
-// through. Four long tentacles trail from the bell down to the sea floor.
+// through. Two curtains of long tentacles trail from the bell rim down to
+// the sea floor either side of the track, and radial canals line the bell.
 //
 // TRACK COMPATIBILITY: each end of the lane has a recessed pocket that
 // takes the end of a standard orange 1:64 track (the common ~41mm-wide
@@ -77,6 +78,10 @@ bell_scallops = 12; // [6:1:20]
 bell_scallop_depth = 3; // [0:0.5:6]
 // Radius of the glowing spots on the bell
 spot_radius = 4; // [0:0.5:8]
+// Number of radial canal ridges on the bell (around the back and sides)
+canal_count = 8; // [0:1:12]
+// Radius of a canal ridge
+canal_radius = 1.4; // [0.8:0.1:3]
 
 /* [Face] */
 // Radius of each eye
@@ -89,12 +94,16 @@ eye_spread = 22; // [10:1:45]
 brow_tilt = 25; // [0:1:45]
 
 /* [Trailing Tentacles] */
+// Tentacles in each curtain (one curtain either side of the track)
+tentacles_per_side = 7; // [2:1:9]
+// Half-angle each curtain spreads around the bell, in degrees
+tentacle_spread = 38; // [10:1:42]
 // Radius of a trailing tentacle where it leaves the bell
-tentacle_top_radius = 4; // [2:0.5:8]
+tentacle_top_radius = 3; // [2:0.25:6]
 // Radius of a trailing tentacle where it meets the sea floor
-tentacle_tip_radius = 2.5; // [1.5:0.5:6]
+tentacle_tip_radius = 1.8; // [1.2:0.1:4]
 // Sideways sway of each tentacle, in degrees around the bell
-tentacle_sway = 6; // [0:1:12]
+tentacle_sway = 3; // [0:1:10]
 
 /* [Stinging Gate] */
 // Thickness of the gate's tentacles (print height)
@@ -102,7 +111,7 @@ gate_thickness = 2.4; // [1.6:0.2:4]
 // Size of the gate's axle bar (square)
 gate_bar = 6; // [5:0.5:10]
 // Number of stinging tentacles on the gate
-gate_tentacles = 5; // [3:1:8]
+gate_tentacles = 7; // [3:1:9]
 // Gap between the gate's tentacle tips and the lane floor
 gate_floor_gap = 10; // [4:1:20]
 // Side clearance between the gate and the tunnel walls, per side
@@ -124,7 +133,14 @@ $fn = 64; // [24:8:128]
 eps = 0.01;
 tentacle_fn = 24;      // spheres in the tentacle chains (many of them)
 tentacle_steps = 16;   // hull segments per trailing tentacle
-tentacle_angles = [35, -35, 145, -145]; // azimuths, clear of the lane
+canal_low_el = 25;     // canals end here: dome radius inside the scallop valleys
+// Trailing tentacles as [azimuth, sway phase, row]. Row 0 hangs straight
+// near the rim; row 1 sweeps in toward the stalk. They alternate, with the
+// outermost of each curtain in row 0 so it clears the jaws.
+tentacles = [for (side = [0, 1], i = [0:tentacles_per_side - 1])
+    [side * 180 - tentacle_spread
+        + 2 * tentacle_spread * i / max(1, tentacles_per_side - 1),
+     i * 97 + side * 45, i % 2]];
 
 // ---- Derived dimensions ----
 deck_top = base_thickness;                      // lane floor height
@@ -238,6 +254,19 @@ module bell() {
                 lobed_circle(bell_radius - bell_scallop_depth / 2,
                     bell_scallop_depth / 2, bell_scallops);
     }
+    // Radial canals: ridges down the dome round the back and sides, clear of
+    // the face. They stop where the dome is still inside the deepest
+    // scallop, so no ridge end hangs out past a scallop's cut face.
+    if (canal_count > 0)
+        for (k = [0:canal_count - 1])
+            let(az = 60 + 240 * (k + 0.5) / canal_count)
+                for (el = [canal_low_el:7:71])
+                    hull() {
+                        translate(dome_point(el, az, canal_radius * 0.4))
+                            sphere(r = canal_radius, $fn = 12);
+                        translate(dome_point(el + 7, az, canal_radius * 0.4))
+                            sphere(r = canal_radius, $fn = 12);
+                    }
     // Glowing spots: a ring high on the dome, skipping the face.
     if (spot_radius > 0)
         for (az = [45:45:315])
@@ -267,21 +296,24 @@ module eyes() {
 }
 
 // One trailing tentacle: a hull chain from the sea floor up under the rim.
-function tentacle_point(az, t) =
-    let(r = (bell_radius - 14) + 9 * t,
-        a = az + tentacle_sway * sin(540 * t),
+// `tent` is [azimuth, sway phase, row]; the sway grows toward the tip.
+function tentacle_foot_r(row) = bell_radius - (row == 0 ? 8 : 16);
+function tentacle_point(tent, t) =
+    let(r0 = tentacle_foot_r(tent[2]),
+        r = r0 + (bell_radius - 5 - r0) * t,
+        a = tent[0] + tentacle_sway * (1 - 0.5 * t) * sin(540 * t + tent[1]),
         z = deck_top + tentacle_tip_radius * 0.5 + t * (bell_rim_z - 4 - deck_top))
     [r * cos(a), r * sin(a), z];
 
-module trailing_tentacle(az) {
+module trailing_tentacle(tent) {
     for (i = [0:tentacle_steps - 1]) {
         t0 = i / tentacle_steps;
         t1 = (i + 1) / tentacle_steps;
         hull() {
-            translate(tentacle_point(az, t0)) sphere(
+            translate(tentacle_point(tent, t0)) sphere(
                 r = tentacle_tip_radius + (tentacle_top_radius - tentacle_tip_radius) * t0,
                 $fn = tentacle_fn);
-            translate(tentacle_point(az, t1)) sphere(
+            translate(tentacle_point(tent, t1)) sphere(
                 r = tentacle_tip_radius + (tentacle_top_radius - tentacle_tip_radius) * t1,
                 $fn = tentacle_fn);
         }
@@ -321,7 +353,7 @@ module tower() {
             }
             bell();
             eyes();
-            for (az = tentacle_angles) trailing_tentacle(az);
+            for (tent = tentacles) trailing_tentacle(tent);
         }
         // Axle hole straight across the tunnel mouth.
         translate([0, axle_y, axle_z])

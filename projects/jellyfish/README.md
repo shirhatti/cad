@@ -17,8 +17,10 @@ One print plate holds two parts:
 
 - **Tower**: the base with a railed lane, a track pocket at each end, the
   twisted stalk with its 45-degree gable tunnel, the scalloped bell with angry
-  eyes and glowing spots, and four trailing tentacles.
-- **Stinging gate**: an axle bar with five wavy tentacles.
+  eyes, glowing spots and radial canal ridges, and two curtains of seven long
+  wavy tentacles that trail from the rim to the base on either side of the
+  track.
+- **Stinging gate**: an axle bar with seven wavy tentacles.
 
 The Customizer `part` setting switches between `plate` (what you print),
 `assembly` (the gate hung in place) and `scene` (assembly plus reference
@@ -55,11 +57,17 @@ the joint, make the pocket a little deeper.
 `jellyfish_sting_tower_test.scad` checks that a generous 35 × 38 mm car
 envelope clears the tunnel and the rigid gate bar, that the tentacles reach
 low enough to hit the car, and that the gate swings back without hitting the
-tunnel.
+tunnel. It also checks that every trailing tentacle stays clear of the lane,
+the jaws and the stalk, and lands on the base.
 
 ## Printing
 
 Print as laid out, with no supports: the tunnel roof is a 45-degree gable,
 and the underside of the bell is a 45-degree cone. Sliced for the A1 at
-0.20 mm in PLA, it takes about 9h25m and 264 g. Print it in a translucent
+0.20 mm in PLA, it takes about 11h35m and 284 g.
+
+The tentacles' sway (`tentacle_sway`, 3 degrees) is kept gentle on purpose.
+At 4 degrees or more the slicer starts adding small tree supports to the
+tentacles. The canal ridges stop partway down the bell for the same reason:
+lower down, they would stick out past the scalloped rim. Print it in a translucent
 blue or glow-in-the-dark filament to make it look like a jellyfish.

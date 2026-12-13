@@ -58,6 +58,32 @@ assert(axle_hole_snug > axle_diameter, "FAIL: axle will not enter the stalk");
 assert(axle_hole_free - axle_diameter >= 0.5, "FAIL: gate will bind on the axle");
 echo("PASS: axle snug in the stalk, free in the gate");
 
+// ---- Trailing tentacles stay clear of the track, jaws and stalk -----------
+samples = [for (tent = tentacles, i = [0:20]) let(t = i / 20,
+        p = tentacle_point(tent, t),
+        r = tentacle_tip_radius + (tentacle_top_radius - tentacle_tip_radius) * t)
+    [p, r]];
+// Lane and rails (and the track ends lying in it).
+assert(min([for (q = samples) abs(q[0][0]) - q[1]]) > tunnel_width / 2,
+    "FAIL: a tentacle hangs over the lane");
+// Jaw blocks either side of the tunnel.
+assert(len([for (q = samples)
+    if (abs(q[0][0]) - q[1] < tunnel_width / 2 + min_tunnel_wall
+        && abs(q[0][1]) - q[1] < jaw_y
+        && q[0][2] < deck_top + tunnel_wall_height) 1]) == 0,
+    "FAIL: a tentacle runs into the jaws");
+// Stalk (outer crest radius at that height); the top joins the bell, so
+// stop below the stalk top.
+assert(len([for (q = samples) if (q[0][2] < stalk_top
+    && norm([q[0][0], q[0][1]]) - q[1]
+        < (stalk_radius + arm_depth) * stalk_scale(q[0][2] - deck_top)) 1]) == 0,
+    "FAIL: a tentacle runs into the stalk");
+// Feet land on the base.
+assert(max([for (tent = tentacles) norm([tentacle_point(tent, 0)[0],
+    tentacle_point(tent, 0)[1]]) + tentacle_tip_radius]) < base_radius,
+    "FAIL: a tentacle foot hangs off the base");
+echo(str("PASS: ", len(tentacles), " trailing tentacles clear the lane, jaws and stalk"));
+
 // ---- Bell overhangs stay printable -----------------------------------------
 assert(bell_radius - bell_skirt_r1 <= bell_skirt_height + eps,
     "FAIL: bell skirt steeper than 45 degrees");

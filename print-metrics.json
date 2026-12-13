@@ -95,15 +95,15 @@
       "bed_contact_mm2": 15493.5,
       "bodies": 2,
       "fits_plate": true,
-      "min_wall_mm": 1.38,
-      "overhang_mm2": 2640.5,
+      "min_wall_mm": 1.88,
+      "overhang_mm2": 2638.3,
       "size_mm": [
         181.1,
         141.1,
         155.99
       ],
-      "triangles": 51042,
-      "volume_cm3": 886.38,
+      "triangles": 64036,
+      "volume_cm3": 899.0,
       "watertight": true
     },
     "slice": {
@@ -122,8 +122,8 @@
         "Sparse infill",
         "Top surface"
       ],
-      "filament_g": 263.8,
-      "filament_m": 88.43,
+      "filament_g": 283.6,
+      "filament_m": 95.09,
       "fits_plate": true,
       "height_mm": 156.0,
       "layers": 780,
@@ -131,7 +131,7 @@
       "overhang_wall_pct": 0.0,
       "support_pct": 0.0,
       "supports": false,
-      "time_s": 33933
+      "time_s": 41708
     }
   },
   "rack/apple_tv_retention_bracket.scad": {
