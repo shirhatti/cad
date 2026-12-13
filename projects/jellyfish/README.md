@@ -94,14 +94,15 @@ and screw together with M3 heat-set inserts. That allows three things the
 one-piece tower can't do:
 
 - **Slam station**: a separate track module. A big slam tentacle stands
-  cocked between two posts, leaning just past upright onto two stops, with
-  a thin trigger tentacle hanging into the lane. A car that hits the trigger
+  cocked between two posts, leaning just past upright onto two adjustable
+  stop screws, with a thin trigger tentacle hanging into the lane. A car that hits the trigger
   tips the arm back over the top. It slams down through the lane behind the
   car and swings on like a pendulum. Once it hangs, the next car pushes past
-  it like a gate.
-- **Free-hanging tentacles**: 8 clusters of 3, printed flat and screwed to
-  seats round the bell's rim, so they hang free instead of standing on the
-  base.
+  it like a gate. Coin wells at its corners weigh it down.
+- **Dangly tentacles**: 8 chains of five links on print-in-place joints,
+  screwed to seats round the bell's rim. They hang free and swing when
+  bumped. (`tentacle_style = "stiff"` prints one-piece clusters of three
+  wavy tentacles instead.)
 - **Screw pivots**: the stinging gate and the slam arm turn on the tips of
   M3 screws, not a filament axle, so they swing freely and come out easily.
 
@@ -111,30 +112,37 @@ one-piece tower can't do:
 |---|---|---|
 | `jellyfish_attack_tower.scad` | Base, lane, twisted stalk, tunnel with a smooth mouth collar | 4h25m / 132 g |
 | `jellyfish_attack_bell.scad` | Bell with eyes, canals and spots; flat underside | 3h46m / 109 g |
-| `jellyfish_attack_tentacles.scad` | 8 tentacle clusters and the stinging gate, flat | 1h04m / 21 g |
-| `jellyfish_attack_slam_station.scad` | Station base with posts, and the slam arm | 2h23m / 49 g |
+| `jellyfish_attack_tentacles.scad` | 8 dangly tentacles and the stinging gate, flat | 1h41m / 28 g |
+| `jellyfish_attack_slam_station.scad` | Station base with posts, stop bosses and coin wells, and the slam arm | 2h56m / 68 g |
 
-That's about 11h40m and 311 g in all. None of the plates needs supports. The
+That's about 12h50m and 337 g in all. None of the plates needs supports. The
 station is sliced with supports turned off: every overhang on it is 45° or
 steeper, but the slicer still tried to fill its insert holes. Print the
-tentacle clusters and the slam arm in a contrasting colour if you like.
+tentacles and the slam arm in a contrasting colour if you like.
 
-Shared dimensions (including your **track width**: measure it) are in
+Shared dimensions are in
 `jellyfish_attack_constants.scad`. The part geometry is in
 `jellyfish_attack_lib.scad`. `jellyfish_attack_assembly_reference.scad`
 shows the whole set put together (`slam_pose` switches the arm between
-cocked and hanging).
+cocked and hanging; `tentacle_style` switches the tentacles). The track
+width (41 mm) is an estimate of standard orange track; if the lane pockets
+turn out loose or tight, change `track_width` there.
 
 ### Hardware
 
 The same as the pull-up counter enclosure:
 
-- **14 × M3×5×5 heat-set inserts** (Zruosiniy kit, 5.0 mm OD) in 4.4 mm
+- **16 × M3×5×5 heat-set inserts** (Zruosiniy kit, 5.0 mm OD) in 4.4 mm
   holes, each with 2 mm of extra depth for the screw tip. If they go in too
   easily or too hard, change `insert_hole_d` by 0.1–0.2 mm.
 - **6 × M3×12 button-head** (Mr. Pen kit): 2 for the gate pivots, 2 for the
   bell, 2 for the slam arm pivots.
-- **8 × M3×8 button-head**: one per tentacle cluster.
+- **8 × M3×8 button-head**: one per tentacle.
+- **2 × M3×16 button-head**: the slam station's stop screws.
+- **Coins** for the station's corner wells: four stacks of six US quarters
+  by default (about 135 g). Other coins, washers or nuts work too; set
+  `coin_diameter`, `coin_thickness` and `coins_per_stack` in the station's
+  Customizer.
 
 `jellyfish_attack_test.scad` checks that every screw reaches its insert
 without bottoming out, and that each pivot screw's tip sticks out 3.5 mm
@@ -146,27 +154,39 @@ into its moving part.
    - **Tower:** one into each round pocket beside the tunnel mouth.
    - **Bell:** two into the underside, then one radially into each of the
      8 flat seats round the rim.
-   - **Slam station:** one into the outer face of each post.
+   - **Slam station:** one into the outer face of each post, and one into
+     the back of each stop boss (the blocks on top of the posts, behind
+     the arm).
 2. **Gate.** Hold it in the tunnel mouth (the eye side), with its flat face
    toward the oncoming car. Drive an M3×12 into each pocket. The screw tips
    become the pins the gate swings on. Check that it swings freely.
 3. **Bell.** Set the bell on the stalk with the eyes over the gate. Drive
    two M3×12 up through the counterbores in the tunnel roof, using a 2 mm
    hex key from inside the tunnel.
-4. **Tentacles.** Screw each cluster to a rim seat with an M3×8, with its
-   tab flat on the seat and the tentacles hanging down.
+4. **Tentacles.** The dangly tentacles' joints come off the plate loose. If
+   one sticks, flex it side to side a few times. Screw each tentacle to a
+   rim seat with an M3×8, with its tab flat on the seat (the thick strip at
+   the bottom) and the chain hanging down.
 5. **Slam arm.** Hold the arm between the posts, with the heavy tentacle up
    and the thin trigger down. Drive an M3×12 into each post. It should swing
    freely and come to rest hanging, tentacle down.
+6. **Stops.** Drive an M3×16 into each stop boss from the back until its
+   head seats, then back each one out about 4 turns (2 mm). Set both the
+   same.
+7. **Weight.** Drop a stack of coins into each corner well.
 
 ### Playing
 
 Put the slam station on the track at least ~70 mm before the tower, so the
 swinging arm clears it. To cock it, lift the arm up the side facing the
-oncoming car and over the top until its shoulders rest on the stops. It
+oncoming car and over the top until its shoulders rest on the stop screws. It
 then stands just past upright with the trigger hanging in the lane. Launch
 a car: it knocks the trigger and the tentacle slams down behind it. The
 car then runs on through the jellyfish's tunnel, past the stinging gate.
 
-The slam mechanism hasn't been test-printed. If the arm falls too easily
-when cocked, raise `slam_tilt` (8°); if cars fail to trip it, lower it.
+**Tuning the trigger.** The stop screws set how far the cocked arm leans
+past upright: about 1.5° per turn. If the arm falls over on its own or at
+a nudge, back both screws out a turn. If cars bounce off the trigger
+without tripping it, screw them in a turn. They cover about 2° (seated) to
+15° (backed out about 4.5 mm). The mechanism hasn't been test-printed, so
+expect to tune it.

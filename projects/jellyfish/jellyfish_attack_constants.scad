@@ -118,6 +118,32 @@ spot_face_r = bell_radius - bell_scallop_depth - 1; // clear of the scallop vall
 // The tab spans the band, so the tentacles start at the bell's underside.
 cluster_length = stalk_top - (deck_top + cluster_tip_gap);
 
+// Dangly tentacles: instead of a stiff cluster, a print-in-place chain hangs
+// from the same tab and screw. Each joint is a pin with a pinched waist
+// inside a ring that hugs it, printed flat and loose; the pin's neck leaves
+// through a slot narrower than the waist, so the chain can't pull apart.
+// Every overhang is a 45-degree cone, so it prints without supports.
+dangly_thickness = 5;     // chain thickness (along the joint axis)
+joint_waist_r = 2.5;      // pin radius at its waist
+joint_lip = 1.2;          // how far the pin's flanges stand out past the waist
+joint_flange_r = joint_waist_r + joint_lip;
+joint_flange_h = 0.8;     // straight band at the top and bottom of the pin
+joint_clearance = 0.45;   // pin to ring, radially (0.32 across the cones)
+joint_wall = 1.2;         // ring wall outside the pin's flanges
+joint_ring_r = joint_flange_r + joint_clearance + joint_wall;
+joint_neck = 2.0;         // width of the neck joining a pin to its segment
+joint_slot = 45;          // half-angle of the ring's slot for the neck
+joint_gap = 0.6;          // ring to the segment above it
+joint_end_r = joint_ring_r + joint_gap; // segment ends this far from the next joint
+dangly_segments = 5;      // rings in the chain (one joint each)
+dangly_pitch = 13;        // joint to joint
+dangly_tip = 14;          // last ring's centre to the tip
+dangly_bead_taper = 3;    // segment radius where it narrows into the next neck
+// How far a joint turns before the neck meets the edge of the slot.
+joint_swing = joint_slot
+    - asin((joint_neck / 2 + 0.3) / (joint_waist_r + joint_clearance));
+dangly_length = joint_end_r + (dangly_segments - 1) * dangly_pitch + dangly_tip;
+
 // ---- Slam station -------------------------------------------------------------
 slam_gap = tunnel_width;  // between the posts
 slam_pivot_z = deck_top + 70;
@@ -134,14 +160,40 @@ slam_post_top = slam_pivot_z + slam_hub / 2 + 4;
 slam_gusset = 20;         // outward reach of the post gussets at the base
 slam_half_length = slam_post_depth / 2 + 2 + pocket_length;
 slam_half_width = pivot_x + slam_gusset;
-// Stops on the posts' inner faces that the cocked arm's shoulders lean on.
-slam_stop_from = 16;      // contact patch, along the arm from the pivot
-slam_stop_to = 22;
-slam_stop_reach = 2.5;    // how far each stop sticks into the gap
-// Each stop tapers down the post face to nothing here (along the arm from
-// the pivot). Steep enough (~78 degrees) that the slicer adds no supports,
-// yet clear of the hub's corners as the arm turns.
-slam_stop_base = 4;
+// Adjustable stops: an M3 screw in an insert in a boss on top of each post,
+// behind the cocked arm. The arm's shoulders lean on the screw tips, so
+// turning the screws in or out sets the lean (slam_tilt is the nominal
+// setting). Everything below is measured from the pivot.
+slam_stop_screw_len = 16; // M3x16
+slam_stop_z = 18;         // screw axis height above the pivot
+slam_stop_x = slam_gap / 2 - 1.5;               // axis overlaps the shoulder's corner
+slam_stop_face = 10.5;    // boss face the tip comes out of, clear of the arm
+slam_stop_boss_len = 10;  // along the screw
+slam_stop_back = slam_stop_face + slam_stop_boss_len; // insert goes in here
+slam_stop_wall = 1.6;
+slam_stop_half = 4.5;     // half the boss height, over the teardrop's tip
+slam_stop_inner = slam_stop_x - insert_hole_d / 2 - slam_stop_wall; // boss inner face
+slam_stop_max_lean = 15;  // steepest lean the stops are designed for
+// Tip position (from the pivot, along +y) with the screw backed out b mm
+// from seated, and the lean the arm then rests at: its shoulder face sits
+// slam_arm_thickness / 2 in front of the arm's axis.
+function slam_stop_tip(b) = slam_stop_back + b - slam_stop_screw_len;
+function slam_lean(b) =
+    let(y = slam_stop_tip(b), r = norm([y, slam_stop_z]))
+        acos(slam_arm_thickness / 2 / r) - atan2(slam_stop_z, y);
+function slam_backout(lean) =
+    (slam_arm_thickness / 2 + slam_stop_z * sin(lean)) / cos(lean) - slam_stop_tip(0);
+// Weight: open-topped wells at the four corners for a stack of coins each,
+// so the slam doesn't shove or tip the station. Defaults fit US quarters.
+coin_diameter = 24.26;
+coin_thickness = 1.75;
+coins_per_stack = 6;
+well_clearance = 0.4;     // per side round the coins
+well_wall = 1.6;
+well_floor = 1.2;
+well_r = coin_diameter / 2 + well_clearance;
+well_outer_r = well_r + well_wall;
+well_height = well_floor + coins_per_stack * coin_thickness + 1;
 // The arm's tentacle: a hull chain of [x, y, radius] circles from the
 // shoulder, curling at the tip. Every circle stays inside slam_reach of the
 // pivot so the hanging arm clears the lane.

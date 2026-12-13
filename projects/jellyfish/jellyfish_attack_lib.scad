@@ -279,6 +279,90 @@ module tentacle_cluster_installed(a, seed = 0) {
         rotate([90, 0, 90]) tentacle_cluster(seed);
 }
 
+// ---- Dangly tentacle --------------------------------------------------------------
+
+// Pin profile (r, z) for rotate_extrude, grown outward by c: flanges at
+// the top and bottom, a waist between, joined by 45-degree cones. Grown
+// outward, the cones leave a gap of c / sqrt(2) across them.
+function joint_profile(c = 0) =
+    let(h = dangly_thickness, f = joint_flange_h, l = joint_lip,
+        rw = joint_waist_r + c, rf = joint_flange_r + c)
+    [[0, -1], [rf, -1], [rf, f], [rw, f + l],
+        [rw, h - f - l], [rf, h - f], [rf, h + 1], [0, h + 1]];
+
+module joint_pin() {
+    intersection() {
+        rotate_extrude($fn = 48) polygon(joint_profile(0));
+        translate([-10, -10, 0]) cube([20, 20, dangly_thickness]);
+    }
+    // Neck up to the segment above.
+    translate([-joint_neck / 2, 0, 0])
+        cube([joint_neck, joint_end_r + 1, dangly_thickness]);
+}
+
+// Socket cut for a ring at the origin: the pin's shape grown by the
+// clearance, and the slot (up, toward +Y) the neck swings in.
+module joint_socket() {
+    rotate_extrude($fn = 48) polygon(joint_profile(joint_clearance));
+    translate([0, 0, -1]) linear_extrude(height = dangly_thickness + 2)
+        polygon([[0, 0], for (a = [-joint_slot:5:joint_slot])
+            (joint_ring_r + 1) / cos(5) * [sin(a), cos(a)]]);
+}
+
+// One link: a ring at the origin (its socket takes the pin of the link
+// above) tapering down to the neck and pin of the next joint, or to a tip.
+module dangly_link(last = false) {
+    h = dangly_thickness;
+    nxt = [0, -dangly_pitch, 0];
+    difference() {
+        union() {
+            linear_extrude(height = h)
+                if (last)
+                    hull() {
+                        circle(r = joint_ring_r);
+                        translate([0, -dangly_tip]) circle(r = 1);
+                    }
+                else
+                    difference() {
+                        hull() {
+                            circle(r = joint_ring_r);
+                            translate([0, -(dangly_pitch - joint_end_r - dangly_bead_taper)])
+                                circle(r = dangly_bead_taper);
+                        }
+                        translate(nxt) circle(r = joint_end_r);
+                    }
+            if (!last) translate(nxt) joint_pin();
+        }
+        joint_socket();
+    }
+}
+
+// Print pose: like a cluster: tab at the top (y from 0 to the band height),
+// the chain hanging toward -Y, the tab's inner face on the bed.
+module dangly_tentacle() {
+    w = cluster_tab_width;
+    j0 = [0, -joint_end_r, 0];
+    difference() {
+        union() {
+            translate([-w / 2, 0, 0])
+                cube([w, bell_band_height, cluster_tab_thickness]);
+            // A thicker strip along the bottom of the tab, under the screw head.
+            translate([-w / 2, 0, 0])
+                cube([w, bell_band_height / 2 - m3_head_d / 2 - 0.3, dangly_thickness]);
+            translate(j0) joint_pin();
+        }
+        translate([0, bell_band_height / 2, -1])
+            cylinder(d = m3_clear_d, h = cluster_tab_thickness + 2, $fn = 32);
+    }
+    for (k = [0:dangly_segments - 1])
+        translate(j0 + [0, -k * dangly_pitch, 0]) dangly_link(k == dangly_segments - 1);
+}
+
+module dangly_tentacle_installed(a) {
+    rotate([0, 0, a]) translate([spot_face_r, 0, stalk_top])
+        rotate([90, 0, 90]) dangly_tentacle();
+}
+
 // ---- Stinging gate ----------------------------------------------------------------
 
 // Print pose: flat, pivot axis along X at the origin, tentacles toward -Y.
@@ -306,44 +390,77 @@ module gate_installed() {
 
 // ---- Slam station ------------------------------------------------------------------
 
-// The stops the cocked arm's shoulders lean on, in station coordinates. Each
-// is a block on a post's inner face whose face lies on the cocked arm's
-// face, tapering down onto the post at ~78 degrees: at 50-65 degrees the
-// slicer still put tree supports under them.
-module slam_stops() {
+// Bosses on the posts that hold the stop screws behind the cocked arm.
+// Each overhangs the gap with a 45-degree underside; a column up the back
+// of the post carries it.
+module slam_stop_bosses() {
+    for (m = [0, 1]) mirror([m, 0, 0]) translate([0, 0, slam_pivot_z]) {
+        hull() {
+            translate([slam_stop_inner, slam_stop_face, slam_stop_z - slam_stop_half])
+                cube([slam_gap / 2 - slam_stop_inner + eps, slam_stop_boss_len,
+                    2 * slam_stop_half]);
+            translate([slam_gap / 2 - eps, slam_stop_face,
+                    slam_stop_z - slam_stop_half - (slam_gap / 2 - slam_stop_inner)])
+                cube([eps, slam_stop_boss_len, eps]);
+        }
+        translate([slam_gap / 2, slam_post_depth / 2 - eps, deck_top - slam_pivot_z - eps])
+            cube([pivot_wall, slam_stop_back - slam_post_depth / 2 + eps,
+                slam_stop_z + slam_stop_half - deck_top + slam_pivot_z + eps]);
+    }
+}
+
+// Insert (pressed in from the back) and screw clearance through each boss.
+module slam_stop_holes() {
     for (m = [0, 1]) mirror([m, 0, 0])
-        translate([0, 0, slam_pivot_z]) rotate([-slam_tilt, 0, 0])
-            hull() {
-                translate([slam_gap / 2 - slam_stop_reach, slam_arm_thickness / 2,
-                        slam_stop_from])
-                    cube([slam_stop_reach + 1, 6, slam_stop_to - slam_stop_from]);
-                translate([slam_gap / 2, slam_arm_thickness / 2,
-                        slam_stop_base])
-                    cube([1, 6, eps]);
+        translate([slam_stop_x, 0, slam_pivot_z + slam_stop_z]) rotate([0, 0, 90]) {
+            translate([slam_stop_back - insert_depth, 0, 0])
+                hhole(insert_hole_d, insert_depth + eps);
+            translate([slam_stop_face - 1, 0, 0])
+                hhole(m3_clear_d, slam_stop_boss_len + 2);
+        }
+}
+
+// The stop screws, backed out b mm from seated (for reference renders).
+module slam_stop_screws(b = slam_backout(slam_tilt)) {
+    for (m = [0, 1]) mirror([m, 0, 0])
+        translate([slam_stop_x, slam_stop_back + b, slam_pivot_z + slam_stop_z])
+            rotate([90, 0, 0]) {
+                cylinder(d = 3, h = slam_stop_screw_len);
+                translate([0, 0, -m3_head_h]) cylinder(d = m3_head_d, h = m3_head_h);
             }
 }
 
-// Base, lane and the two posts. Prints upright as modelled.
+// Coin wells at the four corners, outboard of the posts and gussets.
+function well_centres() = [for (sx = [-1, 1], sy = [-1, 1])
+    [sx * (pivot_x + well_outer_r), sy * (slam_stop_back + well_outer_r)]];
+
 module slam_station_base() {
     difference() {
         union() {
             deck_with_lane(slam_half_length)
+                union() {
                 translate([-slam_half_width, -slam_half_length, 0])
                     cube([2 * slam_half_width, 2 * slam_half_length, deck_top]);
+                for (c = well_centres())
+                    translate(c) cylinder(r = well_outer_r, h = well_height);
+            }
             for (m = [0, 1]) mirror([m, 0, 0]) {
                 translate([slam_gap / 2, -slam_post_depth / 2, deck_top - eps])
                     cube([pivot_wall, slam_post_depth, slam_post_top - deck_top + eps]);
                 // Gussets on the outer face, below the pivot.
-                for (s = [-1, 1])
-                    translate([0, s * (slam_post_depth / 2 - 1.5) + 1.5, 0])
+                for (y = [-slam_post_depth / 2 + 3, slam_post_depth / 2, slam_stop_back])
+                    translate([0, y, 0])
                         rotate([90, 0, 0]) linear_extrude(height = 3)
                             polygon([[pivot_x - eps, deck_top - eps],
                                 [pivot_x + slam_gusset, deck_top - eps],
                                 [pivot_x - eps, deck_top + 2.5 * slam_gusset]]);
             }
-            slam_stops();
+            slam_stop_bosses();
         }
         pivot_holes(0, slam_pivot_z, 0);
+        slam_stop_holes();
+        for (c = well_centres())
+            translate([c[0], c[1], well_floor]) cylinder(r = well_r, h = well_height);
     }
 }
 

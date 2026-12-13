@@ -136,18 +136,18 @@
   },
   "jellyfish/jellyfish_attack_slam_station.scad": {
     "mesh": {
-      "bed_contact_mm2": 10496.3,
+      "bed_contact_mm2": 12021.6,
       "bodies": 2,
       "fits_plate": true,
-      "min_wall_mm": 2.35,
-      "overhang_mm2": 25.4,
+      "min_wall_mm": 1.2,
+      "overhang_mm2": 54.6,
       "size_mm": [
-        163.0,
+        179.52,
         124.5,
-        95.23
+        96.5
       ],
-      "triangles": 2492,
-      "volume_cm3": 74.48,
+      "triangles": 4574,
+      "volume_cm3": 101.66,
       "watertight": true
     },
     "slice": {
@@ -166,11 +166,11 @@
         "Sparse infill",
         "Top surface"
       ],
-      "filament_g": 49.4,
-      "filament_m": 16.55,
+      "filament_g": 68.3,
+      "filament_m": 22.89,
       "fits_plate": true,
-      "height_mm": 95.2,
-      "layers": 476,
+      "height_mm": 96.4,
+      "layers": 482,
       "max_bridge_mm": 0.0,
       "overhang_wall_pct": 0.0,
       "settings": {
@@ -178,23 +178,23 @@
       },
       "support_pct": 0.0,
       "supports": false,
-      "time_s": 8624
+      "time_s": 10563
     }
   },
   "jellyfish/jellyfish_attack_tentacles.scad": {
     "mesh": {
-      "bed_contact_mm2": 7316.9,
-      "bodies": 9,
+      "bed_contact_mm2": 5806.0,
+      "bodies": 49,
       "fits_plate": true,
-      "min_wall_mm": 1.99,
+      "min_wall_mm": 0.88,
       "overhang_mm2": 0.0,
       "size_mm": [
-        219.16,
+        210.0,
         139.0,
         8.0
       ],
-      "triangles": 7098,
-      "volume_cm3": 19.82,
+      "triangles": 48934,
+      "volume_cm3": 26.03,
       "watertight": true
     },
     "slice": {
@@ -211,8 +211,8 @@
         "Sparse infill",
         "Top surface"
       ],
-      "filament_g": 20.9,
-      "filament_m": 6.99,
+      "filament_g": 28.3,
+      "filament_m": 9.49,
       "fits_plate": true,
       "height_mm": 8.0,
       "layers": 40,
@@ -220,7 +220,7 @@
       "overhang_wall_pct": 0.0,
       "support_pct": 0.0,
       "supports": false,
-      "time_s": 3858
+      "time_s": 6078
     }
   },
   "jellyfish/jellyfish_attack_tower.scad": {

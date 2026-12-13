@@ -141,15 +141,15 @@ max_filament_g = 125
 supports = false       # teardrop holes, coned seats, 45-degree roofs
 
 [tool.scad-tools.expect.models."jellyfish/jellyfish_attack_tentacles.scad"]
-bodies = 9             # 8 tentacle clusters + the stinging gate
-max_time = "1h15m"
-max_filament_g = 24
+bodies = 49            # 8 dangly tentacles (tab + 5 links each) + the stinging gate
+max_time = "1h55m"
+max_filament_g = 33
 supports = false       # teardrop holes, coned seats, 45-degree roofs
 
 [tool.scad-tools.expect.models."jellyfish/jellyfish_attack_slam_station.scad"]
 bodies = 2             # station base + slam arm
-max_time = "2h45m"
-max_filament_g = 57
+max_time = "3h25m"
+max_filament_g = 79
 supports = false       # supports off for this model (see slice.settings above)
 
 [tool.scad-tools.expect.models."torana/hanuman_relief.scad"]
