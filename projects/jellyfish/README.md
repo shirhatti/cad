@@ -69,5 +69,7 @@ and the underside of the bell is a 45-degree cone. Sliced for the A1 at
 The tentacles' sway (`tentacle_sway`, 3 degrees) is kept gentle on purpose.
 At 4 degrees or more the slicer starts adding small tree supports to the
 tentacles. The canal ridges stop partway down the bell for the same reason:
-lower down, they would stick out past the scalloped rim. Print it in a translucent
-blue or glow-in-the-dark filament to make it look like a jellyfish.
+lower down, they would stick out past the scalloped rim.
+
+Print it in translucent blue or glow-in-the-dark filament to make it look
+like a jellyfish.
