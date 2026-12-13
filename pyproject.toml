@@ -59,6 +59,12 @@ enable_support = false
 [tool.scad-tools.slice.settings."rangoli/genda_mandala.scad"]
 enable_support = false
 
+# Every overhang on the slam station is 45 degrees or steeper (teardrop pivot
+# holes, ~78-degree stops), but tree(auto) still drops supports into the 4.4 mm
+# teardrop insert holes in the posts, which would fill them.
+[tool.scad-tools.slice.settings."jellyfish/jellyfish_attack_slam_station.scad"]
+enable_support = false
+
 # Print expectations: checked by `scad-tools mesh` (STL) and `scad-tools slice`
 # (3MF). Defaults apply to every model; per-model tables override them. Keys:
 #   mesh:  watertight, bodies, fits_plate, min_wall_mm, max_overhang_mm2,
@@ -123,6 +129,28 @@ bodies = 2             # tower + stinging gate on one plate
 max_time = "13h20m"
 max_filament_g = 326
 supports = false       # support-free: 45-degree roof and skirt; tentacle sway kept gentle
+
+[tool.scad-tools.expect.models."jellyfish/jellyfish_attack_tower.scad"]
+max_time = "5h05m"
+max_filament_g = 152
+supports = false       # teardrop holes, coned seats, 45-degree roofs
+
+[tool.scad-tools.expect.models."jellyfish/jellyfish_attack_bell.scad"]
+max_time = "4h20m"
+max_filament_g = 125
+supports = false       # teardrop holes, coned seats, 45-degree roofs
+
+[tool.scad-tools.expect.models."jellyfish/jellyfish_attack_tentacles.scad"]
+bodies = 9             # 8 tentacle clusters + the stinging gate
+max_time = "1h15m"
+max_filament_g = 24
+supports = false       # teardrop holes, coned seats, 45-degree roofs
+
+[tool.scad-tools.expect.models."jellyfish/jellyfish_attack_slam_station.scad"]
+bodies = 2             # station base + slam arm
+max_time = "2h45m"
+max_filament_g = 57
+supports = false       # supports off for this model (see slice.settings above)
 
 [tool.scad-tools.expect.models."torana/hanuman_relief.scad"]
 max_time = "2h55m"
