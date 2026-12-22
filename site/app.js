@@ -128,13 +128,22 @@ function resize() {
   if (w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  // Keep frameCamera's shift of the projection centre (see setViewOffset)
+  if (camera.view) camera.setViewOffset(w, h, camera.view.offsetX, camera.view.offsetY, w, h);
   camera.updateProjectionMatrix();
   requestRender();
   // Re-fit to the new viewport unless the user has taken control of the camera.
+  refit();
+}
+function refit() {
   if (currentMesh && !userAdjusted) frameCamera(currentDir || undefined, false);
 }
 window.addEventListener("resize", resize);
 new ResizeObserver(resize).observe(viewerEl);
+// The fit keeps clear of the overlays, so refit when they change size (the
+// info panel collapsing, a longer description)
+const overlayObserver = new ResizeObserver(() => refit());
+for (const id of ["toolbar", "info-panel"]) overlayObserver.observe(document.getElementById(id));
 // A backgrounded tab may lay out at a stale size; re-fit when it becomes visible.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) resize();
@@ -207,14 +216,27 @@ requestRender();
 // ---------------------------------------------------------------------------
 // Model loading
 // ---------------------------------------------------------------------------
-// Standard view directions cycled by the gizmo cube button (iso is the default).
+// Standard view directions cycled by the gizmo cube button. The first is
+// each model's default: iso for most parts, but a flat part (a relief, a
+// mandala, a plate) is shown face-on from above, tilted just enough to read
+// its depth; seen from a low iso angle it's a sliver.
+const ISO = new THREE.Vector3(0.9, 0.75, 1);
+const FACE_UP = new THREE.Vector3(0.12, 1, 0.5);
 const VIEW_DIRS = [
-  new THREE.Vector3(0.9, 0.7, 1), // iso
+  ISO,
   new THREE.Vector3(0, 0, 1), // front
   new THREE.Vector3(1, 0, 0.001), // right
   new THREE.Vector3(0.001, 1, 0.001), // top
   new THREE.Vector3(-0.9, 0.7, -1), // back-iso
 ].map((v) => v.normalize());
+FACE_UP.normalize();
+// Thinner than this fraction of its smaller footprint side counts as flat
+const FLAT_RATIO = 0.25;
+let defaultDir = ISO;
+
+function viewDir(i) {
+  return i === 0 ? defaultDir : VIEW_DIRS[i];
+}
 
 let lastFitDist = 200; // used to clamp gizmo zoom
 let modelCenter = new THREE.Vector3();
@@ -231,6 +253,8 @@ function placeModel(mesh) {
   mesh.position.y -= box.min.y; // sit base on the grid (y = 0)
 
   const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  // three.js is Y-up: size.y is the part's height off the bed
+  defaultDir = size.y < FLAT_RATIO * Math.min(size.x, size.z) ? FACE_UP : ISO;
 
   // Rebuild grid to roughly match footprint
   if (grid) scene.remove(grid);
@@ -242,29 +266,95 @@ function placeModel(mesh) {
   return { size, triangles: (g.index ? g.index.count : g.attributes.position.count) / 3 };
 }
 
-// Frame the current model so it's centered and fully visible for the *current*
-// viewport aspect. Uses the bounding sphere and the smaller of the horizontal /
-// vertical FOV so wide and tall parts both fit without cropping.
-function frameCamera(dir = VIEW_DIRS[0], animated = true) {
+// Info panel: collapsible, and collapsed from the start on a phone, where
+// the full panel would cover most of the model.
+const infoPanel = document.getElementById("info-panel");
+const infoToggle = document.getElementById("info-toggle");
+function setInfoCollapsed(collapsed) {
+  infoPanel.classList.toggle("collapsed", collapsed);
+  infoToggle.setAttribute("aria-expanded", String(!collapsed));
+}
+setInfoCollapsed(window.matchMedia("(max-width: 720px)").matches);
+infoToggle.addEventListener("click", () => setInfoCollapsed(!infoPanel.classList.contains("collapsed")));
+
+// Where the model may go: a rect horizontally centred on the canvas that the
+// overlays (toolbar, info panel, gizmo) leave clear, in canvas pixels. Two
+// candidates: the full width above the bottom overlays, or a band between
+// them down to the bottom; frameCamera takes whichever shows the model larger.
+const OVERLAY_GAP = 12;
+const overlayEls = ["toolbar", "info-panel", "gizmo"].map((id) => document.getElementById(id));
+
+function overlayBox(el, origin) {
+  if (!el || el.hidden || el.offsetParent === null) return null;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return { l: r.left - origin.left, t: r.top - origin.top, r: r.right - origin.left, b: r.bottom - origin.top };
+}
+
+function clearRects() {
+  const v = viewerEl.getBoundingClientRect();
+  const W = v.width;
+  const H = v.height;
+  const [bar, ...bottom] = overlayEls.map((el) => overlayBox(el, v));
+  const low = bottom.filter(Boolean);
+  const g = OVERLAY_GAP;
+  const top = bar ? bar.b + g : g;
+  const mid = W / 2;
+  const rects = [{ l: g, t: top, r: W - g, b: Math.min(H - g, ...low.map((o) => o.t - g)) }];
+  // Half-width of the clear band down the middle, if the overlays leave one
+  const half = Math.min(mid - g, ...low.map((o) => (o.r <= mid ? mid - o.r : o.l >= mid ? o.l - mid : -1) - g));
+  if (half > 0) rects.push({ l: mid - half, t: top, r: mid + half, b: H - g });
+  const usable = rects.filter((r) => r.r - r.l >= 80 && r.b - r.t >= 80);
+  return { W, H, rects: usable.length ? usable : [{ l: 0, t: 0, r: W, b: H }] };
+}
+
+// Frame the current model so it fills the clear part of the viewport. The
+// fit uses the bounding box's corners as seen from `dir` (a bounding sphere
+// leaves flat or long parts small), and the projection's centre is shifted
+// with setViewOffset so the model sits in the middle of the clear area while
+// orbiting still turns around the model's own centre.
+function frameCamera(dir = viewDir(0), animated = true) {
   if (!currentMesh) return;
   currentDir = dir.clone().normalize();
   const box = new THREE.Box3().setFromObject(currentMesh);
-  const sphere = box.getBoundingSphere(new THREE.Sphere());
-  modelCenter.copy(sphere.center);
+  const center = box.getCenter(new THREE.Vector3());
+  modelCenter.copy(center);
 
-  const vFov = (camera.fov * Math.PI) / 180;
-  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
-  const fitFov = Math.min(vFov, hFov);
-  const fitDist = (sphere.radius / Math.sin(fitFov / 2)) * 1.15;
+  // Camera axes for this direction (as lookAt will set them)
+  const back = currentDir;
+  const right = new THREE.Vector3().crossVectors(camera.up, back).normalize();
+  const up = new THREE.Vector3().crossVectors(back, right);
+  const corners = [];
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y])
+      for (const z of [box.min.z, box.max.z]) {
+        const c = new THREE.Vector3(x, y, z).sub(center);
+        corners.push([c.dot(right), c.dot(up), c.dot(back)]);
+      }
+
+  const { W, H, rects } = clearRects();
+  const tanV = Math.tan((camera.fov * Math.PI) / 360);
+  let best = null;
+  for (const r of rects) {
+    // Half-angles of the clear rect as seen from the camera
+    const tv = (tanV * (r.b - r.t)) / H;
+    const th = (tanV * (r.r - r.l)) / H;
+    let dist = 0;
+    for (const [x, y, z] of corners) dist = Math.max(dist, z + Math.max(Math.abs(x) / th, Math.abs(y) / tv));
+    if (!best || dist < best.dist) best = { dist, r };
+  }
+  const fitDist = best.dist * 1.08 || 100;
   lastFitDist = fitDist;
 
+  const dx = (best.r.l + best.r.r) / 2 - W / 2;
+  const dy = (best.r.t + best.r.b) / 2 - H / 2;
+  camera.setViewOffset(W, H, -dx, -dy, W, H);
   camera.near = Math.max(fitDist / 1000, 0.01);
   camera.far = fitDist * 1000;
   camera.updateProjectionMatrix();
 
-  const target = sphere.center.clone();
-  const camPos = target.clone().add(dir.clone().normalize().multiplyScalar(fitDist));
-  tweenCamera(camPos, target, animated);
+  const camPos = center.clone().add(currentDir.clone().multiplyScalar(fitDist));
+  tweenCamera(camPos, center, animated);
 }
 
 // ---- Gizmo motion: orbit and zoom around the current target ----
@@ -291,12 +381,12 @@ let viewIndex = 0;
 function cycleView() {
   userAdjusted = false; // a deliberate fit; keep it fitted through resizes
   viewIndex = (viewIndex + 1) % VIEW_DIRS.length;
-  frameCamera(VIEW_DIRS[viewIndex], true);
+  frameCamera(viewDir(viewIndex), true);
 }
 function resetView() {
   userAdjusted = false;
   viewIndex = 0;
-  frameCamera(VIEW_DIRS[0], true);
+  frameCamera(viewDir(0), true);
 }
 
 
@@ -359,14 +449,14 @@ function loadModel(model, { keepCamera = false } = {}) {
     scene.add(mesh);
     currentMesh = mesh;
     const stats = placeModel(mesh);
+    updateInfo(model, stats); // first: the fit avoids the info panel, so it needs its size
     if (!(keepCamera && sameModel)) {
       userAdjusted = false; // new model → resume auto-fit
       viewIndex = 0;
-      frameCamera(VIEW_DIRS[0], false);
+      frameCamera(viewDir(0), false);
     } else if (!userAdjusted) {
-      frameCamera(currentDir || VIEW_DIRS[0], false); // still auto-fitting
+      frameCamera(currentDir || viewDir(0), false); // still auto-fitting
     }
-    updateInfo(model, stats);
     loadingEl.hidden = true;
     // Announced once the first frame with it is drawn (tests, benchmarks)
     pendingLoaded = { model: model.name, url, triangles: stats.triangles };
@@ -578,6 +668,7 @@ window.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
   if (e.key === "r" || e.key === "R") btnReset.click();
   if (e.key === "w" || e.key === "W") btnWire.click();
+  if (e.key === "i" || e.key === "I") infoToggle.click();
   if (e.key === " ") {
     e.preventDefault();
     btnSpin.click();

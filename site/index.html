@@ -41,11 +41,14 @@
     </div>
 
     <div id="info-panel">
+      <button id="info-toggle" type="button" aria-expanded="true" aria-controls="info-details" title="Show / hide details (I)"></button>
       <h2 id="info-title">Select a model</h2>
       <p id="info-project"></p>
-      <p id="info-desc"></p>
-      <dl id="info-stats"></dl>
-      <a id="info-source" href="#" target="_blank" rel="noopener" hidden>OpenSCAD source →</a>
+      <div id="info-details">
+        <p id="info-desc"></p>
+        <dl id="info-stats"></dl>
+        <a id="info-source" href="#" target="_blank" rel="noopener" hidden>OpenSCAD source →</a>
+      </div>
     </div>
 
     <div id="gizmo" aria-label="View navigation"></div>
