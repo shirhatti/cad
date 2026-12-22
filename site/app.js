@@ -494,7 +494,7 @@ function fmtDuration(s) {
 function updateInfo(model, stats) {
   document.getElementById("info-title").textContent = model.title;
   document.getElementById("info-project").textContent = model.project;
-  document.getElementById("info-desc").textContent = model.description || "";
+  setDescription(model.description || "");
 
   const dl = document.getElementById("info-stats");
   dl.innerHTML = "";
@@ -524,6 +524,26 @@ function updateInfo(model, stats) {
   btnDownload.textContent = model.stl_bytes ? `Download STL (${fmtBytes(model.stl_bytes)})` : "Download STL";
   btnDownload.style.display = "inline-block";
 }
+
+// The description shows two lines (CSS clamp); "More" appears only when that
+// cuts it off, and each model starts clamped again.
+const infoDesc = document.getElementById("info-desc");
+const infoMore = document.getElementById("info-more");
+function setDescription(text) {
+  infoDesc.textContent = text;
+  infoDesc.classList.remove("expanded");
+  infoMore.textContent = "More";
+  updateMore();
+}
+function updateMore() {
+  if (infoDesc.classList.contains("expanded") || !infoDesc.clientHeight) return; // hidden: check when shown
+  infoMore.hidden = infoDesc.scrollHeight <= infoDesc.clientHeight + 1;
+}
+new ResizeObserver(updateMore).observe(infoDesc); // panel expanded, window resized
+infoMore.addEventListener("click", () => {
+  const expanded = infoDesc.classList.toggle("expanded");
+  infoMore.textContent = expanded ? "Less" : "More";
+});
 
 function addStat(dl, label, value) {
   const dt = document.createElement("dt");
