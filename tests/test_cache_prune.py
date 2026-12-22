@@ -107,3 +107,58 @@ def test_split_package_name_only_matches_cache_namespaces():
     assert split_package_name("cad/toolchain/openscad", "cad") is None
     assert split_package_name("cad/renders/", "cad") is None
     assert split_package_name("other/renders/x/y", "cad") is None
+
+
+class FakePackagesAPI:
+    """Stands in for the GHCR Packages API: one render and one slice package
+    per model, each with a single stale tagged version."""
+
+    def __init__(self, owner, token):
+        self.deleted = []
+
+    def list_package_names(self):
+        return [
+            "cad/renders/demo/kept",
+            "cad/slices/demo/kept",
+            "cad/renders/demo/too_big",
+            "cad/slices/demo/too_big",
+        ]
+
+    def list_versions(self, name):
+        return [v(1, "abc", days_old=90), v(2, "def", days_old=60)]
+
+    def delete_version(self, name, version_id):
+        raise AssertionError("dry run must not delete")
+
+    def delete_package(self, name):
+        raise AssertionError("dry run must not delete")
+
+
+def test_prune_dry_run_reads_slice_exclusions_from_base_path(tmp_path, runner, write, monkeypatch):
+    """Regression: prune called get_slice_exclusions() without the base path
+    and crashed with a TypeError before listing any package."""
+    from scripts import cache as cache_mod
+    from scripts.scad_tools import cli
+
+    write("models/demo/kept.scad", "cube(1);\n")
+    write("models/demo/too_big.scad", "cube(1000);\n")
+    write(
+        "pyproject.toml",
+        '[tool.scad-tools.slice.exclude]\n"demo/too_big.scad" = "Too big"\n',
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_TOKEN", "dummy")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "someone/cad")
+    monkeypatch.setattr(cache_mod, "PackagesAPI", FakePackagesAPI)
+
+    result = runner.invoke(cli, ["--base-path", "models", "cache", "prune"])
+
+    assert result.exit_code == 0, result.output
+    # The exclusion resolved against --base-path, so no "matches no model" warning
+    assert "matches no model" not in result.output
+    assert "Dry run" in result.output
+    # The exclusion took effect: the excluded model is never sliced, so its
+    # (all-stale) slice package is garbage; its render package is not.
+    assert "cad/slices/demo/too_big (model removed): delete package" in result.output
+    assert "cad/renders/demo/too_big: keep" in result.output
+    assert "cad/slices/demo/kept: keep" in result.output

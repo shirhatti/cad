@@ -226,7 +226,7 @@ def current_models(base_path: Path, artifacts_dir: Path) -> dict[str, dict[str, 
         get_slice_exclusions,
     )
 
-    exclusions = get_slice_exclusions()
+    exclusions = get_slice_exclusions(base_path)
     models: dict[str, dict[str, frozenset[str]]] = {k: {} for k in CACHE_KINDS}
     for f in find_scad_files(base_path):
         out_name = get_output_name(f, base_path)
