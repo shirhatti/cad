@@ -10,6 +10,7 @@ Each project is in its own subdirectory under `projects/`:
 
 - [rack](./projects/rack/) - 1U rack shelf device mounts (Apple TV mount, retention strap, WiiM Amp bracket)
 - [torana](./projects/torana/) - temple-arch bas-reliefs generated from line art: Hanuman, Garuda, Om medal, chakra, shankha (flat back, contoured top)
+- [framing](./projects/framing/) - Framing construction starter: beams, joists and gussets on a 20mm grid, joined with M3 heat-set inserts
 
 ## Quick Start
 
