@@ -177,6 +177,12 @@ into its moving part.
 
 ### Playing
 
+[`jellyfish_attack_play_guide.pdf`](jellyfish_attack_play_guide.pdf) shows
+all of this in pictures: four A4 pages, no words. After changing the model,
+redraw it with
+`uv run --with pillow python projects/jellyfish/make_play_guide.py`; its
+scenes are in `jellyfish_attack_play_guide_reference.scad`.
+
 Put the slam station on the track at least ~70 mm before the tower, so the
 swinging arm clears it. To cock it, lift the arm up the side facing the
 oncoming car and over the top until its shoulders rest on the stop screws. It

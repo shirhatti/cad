@@ -384,9 +384,10 @@ module gate() {
 
 // The gate hung on its pivot screws in the tunnel mouth, its flat face (the
 // one on the bed) toward the oncoming car and the bar's step inside the tunnel.
-module gate_installed() {
+// `swing` is how many degrees a passing car has pushed it into the tunnel.
+module gate_installed(swing = 0) {
     translate([0, axle_y, axle_z])
-        rotate([0, 0, 180]) rotate([90, 0, 0]) translate([0, 0, -gate_bar / 2]) gate();
+        rotate([swing, 0, 0]) rotate([0, 0, 180]) rotate([90, 0, 0]) translate([0, 0, -gate_bar / 2]) gate();
 }
 
 // ---- Slam station ------------------------------------------------------------------
