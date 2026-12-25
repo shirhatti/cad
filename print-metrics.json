@@ -131,6 +131,227 @@
       "time_s": 1451
     }
   },
+  "jellyfish/jellyfish_attack_bell.scad": {
+    "mesh": {
+      "bed_contact_mm2": 10426.7,
+      "bodies": 1,
+      "fits_plate": true,
+      "min_wall_mm": 2.32,
+      "overhang_mm2": 270.2,
+      "size_mm": [
+        119.13,
+        119.23,
+        52.0
+      ],
+      "triangles": 49512,
+      "volume_cm3": 419.04,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Bridge",
+        "Brim",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Overhang wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 108.5,
+      "filament_m": 36.37,
+      "fits_plate": true,
+      "height_mm": 52.0,
+      "layers": 260,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 13604
+    }
+  },
+  "jellyfish/jellyfish_attack_slam_station.scad": {
+    "mesh": {
+      "bed_contact_mm2": 12021.6,
+      "bodies": 2,
+      "fits_plate": true,
+      "min_wall_mm": 1.2,
+      "overhang_mm2": 54.6,
+      "size_mm": [
+        179.52,
+        124.5,
+        96.5
+      ],
+      "triangles": 4574,
+      "volume_cm3": 101.66,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.1,
+      "features": [
+        "Bottom surface",
+        "Bridge",
+        "Brim",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Overhang wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 68.3,
+      "filament_m": 22.89,
+      "fits_plate": true,
+      "height_mm": 96.4,
+      "layers": 482,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "settings": {
+        "enable_support": "0"
+      },
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 10563
+    }
+  },
+  "jellyfish/jellyfish_attack_tentacles.scad": {
+    "mesh": {
+      "bed_contact_mm2": 5806.0,
+      "bodies": 49,
+      "fits_plate": true,
+      "min_wall_mm": 0.88,
+      "overhang_mm2": 0.0,
+      "size_mm": [
+        210.0,
+        139.0,
+        8.0
+      ],
+      "triangles": 48934,
+      "volume_cm3": 26.03,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.1,
+      "features": [
+        "Bottom surface",
+        "Bridge",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 28.3,
+      "filament_m": 9.49,
+      "fits_plate": true,
+      "height_mm": 8.0,
+      "layers": 40,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 6078
+    }
+  },
+  "jellyfish/jellyfish_attack_tower.scad": {
+    "mesh": {
+      "bed_contact_mm2": 14019.2,
+      "bodies": 1,
+      "fits_plate": true,
+      "min_wall_mm": 0.93,
+      "overhang_mm2": 3157.1,
+      "size_mm": [
+        128.0,
+        148.0,
+        94.0
+      ],
+      "triangles": 17528,
+      "volume_cm3": 355.32,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Bridge",
+        "Brim",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Overhang wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 132.2,
+      "filament_m": 44.34,
+      "fits_plate": true,
+      "height_mm": 94.0,
+      "layers": 470,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 15954
+    }
+  },
+  "jellyfish/jellyfish_sting_tower.scad": {
+    "mesh": {
+      "bed_contact_mm2": 15493.5,
+      "bodies": 2,
+      "fits_plate": true,
+      "min_wall_mm": 1.88,
+      "overhang_mm2": 2638.3,
+      "size_mm": [
+        181.1,
+        141.1,
+        155.99
+      ],
+      "triangles": 64036,
+      "volume_cm3": 899.0,
+      "watertight": true
+    },
+    "slice": {
+      "bridge_pct": 0.0,
+      "features": [
+        "Bottom surface",
+        "Bridge",
+        "Brim",
+        "Custom",
+        "Gap infill",
+        "Inner wall",
+        "Internal Bridge",
+        "Internal solid infill",
+        "Outer wall",
+        "Overhang wall",
+        "Sparse infill",
+        "Top surface"
+      ],
+      "filament_g": 283.6,
+      "filament_m": 95.09,
+      "fits_plate": true,
+      "height_mm": 156.0,
+      "layers": 780,
+      "max_bridge_mm": 0.0,
+      "overhang_wall_pct": 0.0,
+      "support_pct": 0.0,
+      "supports": false,
+      "time_s": 41708
+    }
+  },
   "rack/apple_tv_retention_bracket.scad": {
     "mesh": {
       "bed_contact_mm2": 4468.3,
