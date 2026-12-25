@@ -194,5 +194,5 @@ car then runs on through the jellyfish's tunnel, past the stinging gate.
 past upright: about 1.5° per turn. If the arm falls over on its own or at
 a nudge, back both screws out a turn. If cars bounce off the trigger
 without tripping it, screw them in a turn. They cover about 2° (seated) to
-15° (backed out about 4.5 mm). The mechanism hasn't been test-printed, so
-expect to tune it.
+15° (backed out about 4.5 mm). The set has been test-printed and assembled,
+but the best setting depends on your cars and how fast they arrive.
